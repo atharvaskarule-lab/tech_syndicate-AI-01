@@ -30,12 +30,6 @@ const statusStyles: Record<ClaimStatus, string> = {
   QUARANTINED: "border-violet-200 bg-violet-50 text-violet-700",
 };
 
-const starterPrompts = [
-  "Which policy rule applies to this claim?",
-  "Are there any outdated or blocked statements?",
-  "Summarize the supporting evidence spans.",
-];
-
 function collectSpans(response?: ChatResponse): EvidenceSpan[] {
   if (!response) return [];
   const seen = new Set<string>();
@@ -68,6 +62,12 @@ export default function EvidenceCopilot({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+
+  const starterPrompts = [
+    t("copilot", "q1"),
+    t("copilot", "q2"),
+    t("copilot", "q3"),
+  ];
 
   useEffect(() => {
     setMessages([]);
@@ -127,9 +127,7 @@ export default function EvidenceCopilot({
       ]);
     } catch (err) {
       const message =
-        err instanceof ApiError
-          ? err.message
-          : "Unable to reach the verification backend. Confirm FastAPI is running.";
+        err instanceof ApiError ? err.message : t("copilot", "backendError");
       setMessages((prev) => [
         ...prev,
         {
@@ -170,21 +168,21 @@ export default function EvidenceCopilot({
                 E
               </span>
               <h2 id={titleId} className="text-base font-semibold text-slate-900">
-                EvidenceCopilot
+                {t("copilot", "title")}
               </h2>
               <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                Read-only
+                {t("copilot", "readOnly")}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span className="font-mono">run {runId.slice(0, 8)}</span>
               <span>·</span>
-              <span>{corpusId}</span>
+              <span className="font-mono">{corpusId}</span>
               {overallStatus && (
                 <span
                   className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusStyles[overallStatus]}`}
                 >
-                  {t("status", overallStatus)}
+                  {t("status", overallStatus)} ({overallStatus})
                 </span>
               )}
             </div>
@@ -193,15 +191,15 @@ export default function EvidenceCopilot({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close EvidenceCopilot"
+            aria-label={t("copilot", "close")}
             className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
           >
-            Close
+            {t("copilot", "close")}
           </button>
         </header>
 
         <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs text-slate-600">
-          Citation-backed queries routed through the safety gate. Cannot approve, hold, or override runs.
+          {t("copilot", "banner")}
         </div>
 
         <div
@@ -211,11 +209,11 @@ export default function EvidenceCopilot({
           {messages.length === 0 ? (
             <div className="space-y-4 py-4">
               <p className="text-sm leading-6 text-slate-600">
-                Ask about the active verification run. Every answer is verified and paired with its source citations.
+                {t("copilot", "emptyState")}
               </p>
               <div className="space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Suggested questions
+                  {t("copilot", "suggestedQuestions")}
                 </p>
                 {starterPrompts.map((prompt) => (
                   <button
@@ -256,7 +254,7 @@ export default function EvidenceCopilot({
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusStyles[msg.response.run.overall_status]}`}
                         >
-                          {t("status", msg.response.run.overall_status)}
+                          {t("status", msg.response.run.overall_status)} ({msg.response.run.overall_status})
                         </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -265,7 +263,9 @@ export default function EvidenceCopilot({
                               : "bg-emerald-100 text-emerald-700"
                           }`}
                         >
-                          {msg.response.blocked ? "Blocked by gate" : "Gate passed"}
+                          {msg.response.blocked
+                            ? t("copilot", "blockedByGate")
+                            : t("copilot", "gatePassed")}
                         </span>
                       </div>
                     )}
@@ -275,7 +275,7 @@ export default function EvidenceCopilot({
                     {spans.length > 0 && (
                       <div className="mt-3 space-y-2 border-t border-slate-200/80 pt-2.5">
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                          Citations ({spans.length})
+                          {t("copilot", "citations")} ({spans.length})
                         </p>
                         {spans.map((span, idx) => (
                           <div
@@ -294,10 +294,12 @@ export default function EvidenceCopilot({
                             </div>
                             <p className="mt-1 italic leading-5">&ldquo;{span.quote}&rdquo;</p>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
-                              <span>Effective {span.effective_date}</span>
+                              <span>
+                                {t("copilot", "effective")} {span.effective_date}
+                              </span>
                               {span.is_quarantined && (
                                 <span className="font-semibold text-violet-700">
-                                  Quarantined source
+                                  {t("copilot", "quarantinedSource")}
                                 </span>
                               )}
                             </div>
@@ -314,7 +316,7 @@ export default function EvidenceCopilot({
           {sending && (
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <span className="size-2 animate-pulse rounded-full bg-slate-400" />
-              Checking citations through verification gate…
+              {t("copilot", "checking")}
             </div>
           )}
           <div ref={bottomRef} />
@@ -326,7 +328,7 @@ export default function EvidenceCopilot({
         >
           <div className="flex gap-2">
             <label htmlFor={`${titleId}-input`} className="sr-only">
-              Ask EvidenceCopilot
+              {t("copilot", "inputPlaceholder")}
             </label>
             <input
               id={`${titleId}-input`}
@@ -334,7 +336,7 @@ export default function EvidenceCopilot({
               type="text"
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="Ask about claims or citations…"
+              placeholder={t("copilot", "inputPlaceholder")}
               disabled={sending}
               className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none disabled:bg-slate-50"
             />
@@ -343,7 +345,7 @@ export default function EvidenceCopilot({
               disabled={sending || !input.trim()}
               className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
-              Send
+              {t("copilot", "send")}
             </button>
           </div>
         </form>

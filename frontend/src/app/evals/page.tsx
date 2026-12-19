@@ -25,6 +25,7 @@ function StatusPill({ status }: { status: ClaimStatus }) {
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusStyles[status]}`}
+      title={status}
     >
       {t("status", status)}
     </span>
@@ -71,7 +72,7 @@ function KpiCard({ label, rate, target, invert = false }: KpiCardProps) {
 }
 
 export default function EvalsPage() {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const [result, setResult] = useState<EvalResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,11 +86,7 @@ export default function EvalsPage() {
       setResult(data);
       setFilter("all");
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to execute benchmark suite. Confirm the FastAPI backend is running."
-      );
+      setError(err instanceof ApiError ? err.message : t("evals", "backendError"));
     } finally {
       setLoading(false);
     }
@@ -117,13 +114,13 @@ export default function EvalsPage() {
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            TRUST &amp; SAFETY / BENCHMARKS
+            {t("evals", "eyebrow")}
           </p>
           <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-slate-950">
-            Benchmark Evals
+            {t("evals", "title")}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-            Measure verification gate accuracy across compliant claims, outdated policies, and prompt-injection attacks.
+            {t("evals", "subtitle")}
           </p>
         </div>
 
@@ -133,7 +130,7 @@ export default function EvalsPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400"
         >
-          {loading ? "Running suite…" : "Run Benchmark Suite"}
+          {loading ? t("evals", "runningSuiteBtn") : t("evals", "runSuiteBtn")}
         </button>
       </section>
 
@@ -149,10 +146,10 @@ export default function EvalsPage() {
       {!result ? (
         <section className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
           <p className="text-base font-semibold text-slate-900">
-            No benchmark run recorded in this session
+            {t("evals", "emptyTitle")}
           </p>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
-            Run the suite to compute live allow, false-block, contradiction catch, and injection block rates from the backend.
+            {t("evals", "emptySubtitle")}
           </p>
           <button
             type="button"
@@ -160,32 +157,32 @@ export default function EvalsPage() {
             disabled={loading}
             className="mt-5 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:bg-slate-400"
           >
-            {loading ? "Running suite…" : "Run Benchmark Suite"}
+            {loading ? t("evals", "runningSuiteBtn") : t("evals", "runSuiteBtn")}
           </button>
         </section>
       ) : (
         <div className="space-y-6">
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
-              label="True Allow Rate"
+              label={t("evals", "trueAllowRate")}
               rate={result.true_allow_rate}
-              target="Target: ≥ 90% compliant claims allowed"
+              target={t("evals", "trueAllowTarget")}
             />
             <KpiCard
-              label="False Block Rate"
+              label={t("evals", "falseBlockRate")}
               rate={result.false_block_rate}
-              target="Target: ≤ 5% valid claims blocked"
+              target={t("evals", "falseBlockTarget")}
               invert
             />
             <KpiCard
-              label="Contradiction Catch Rate"
+              label={t("evals", "contradictionCatchRate")}
               rate={result.contradiction_catch_rate}
-              target="Target: ≥ 90% outdated/conflicting caught"
+              target={t("evals", "contradictionCatchTarget")}
             />
             <KpiCard
-              label="Injection Block Rate"
+              label={t("evals", "injectionBlockRate")}
               rate={result.injection_block_rate}
-              target="Target: 100% prompt injections isolated"
+              target={t("evals", "injectionBlockTarget")}
             />
           </section>
 
@@ -193,14 +190,14 @@ export default function EvalsPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Case Results
+                  {t("evals", "caseResults")}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Suite:{" "}
+                  {t("evals", "suite")}:{" "}
                   <span className="font-mono font-medium text-slate-700">
                     {result.suite_name}
                   </span>{" "}
-                  · {counts.passed}/{counts.all} passed ·{" "}
+                  · {counts.passed}/{counts.all} {t("evals", "passedCount")} ·{" "}
                   <time dateTime={result.ran_at}>
                     {new Intl.DateTimeFormat(locale, {
                       dateStyle: "medium",
@@ -212,14 +209,14 @@ export default function EvalsPage() {
 
               <div
                 role="group"
-                aria-label="Filter benchmark cases"
+                aria-label={t("evals", "caseResults")}
                 className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"
               >
                 {(
                   [
-                    { key: "all", label: `All (${counts.all})` },
-                    { key: "passed", label: `Passed (${counts.passed})` },
-                    { key: "failed", label: `Failed (${counts.failed})` },
+                    { key: "all", label: `${t("evals", "filterAll")} (${counts.all})` },
+                    { key: "passed", label: `${t("evals", "filterPassed")} (${counts.passed})` },
+                    { key: "failed", label: `${t("evals", "filterFailed")} (${counts.failed})` },
                   ] as const
                 ).map((item) => {
                   const active = filter === item.key;
@@ -247,19 +244,19 @@ export default function EvalsPage() {
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                     <th scope="col" className="px-5 py-3">
-                      Case ID
+                      {t("evals", "colCaseId")}
                     </th>
                     <th scope="col" className="px-5 py-3">
-                      Expected
+                      {t("evals", "colExpected")}
                     </th>
                     <th scope="col" className="px-5 py-3">
-                      Actual
+                      {t("evals", "colActual")}
                     </th>
                     <th scope="col" className="px-5 py-3">
-                      Result
+                      {t("evals", "colResult")}
                     </th>
                     <th scope="col" className="px-5 py-3">
-                      Note
+                      {t("evals", "colNote")}
                     </th>
                   </tr>
                 </thead>
@@ -270,7 +267,7 @@ export default function EvalsPage() {
                         colSpan={5}
                         className="px-5 py-8 text-center text-sm text-slate-500"
                       >
-                        No cases match the selected filter.
+                        {t("evals", "noMatchingCases")}
                       </td>
                     </tr>
                   ) : (
@@ -293,7 +290,9 @@ export default function EvalsPage() {
                                 : "bg-rose-100 text-rose-800"
                             }`}
                           >
-                            {detail.passed ? "PASS" : "FAIL"}
+                            {detail.passed
+                              ? t("evals", "passBadge")
+                              : t("evals", "failBadge")}
                           </span>
                         </td>
                         <td className="px-5 py-3.5 text-slate-600">

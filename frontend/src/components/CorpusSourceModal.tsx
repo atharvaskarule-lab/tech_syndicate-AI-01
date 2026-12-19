@@ -253,7 +253,7 @@ export default function CorpusSourceModal({
                     onClick={onClose}
                     className="mt-2 inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
                   >
-                    Verify against this document
+                    {t("sources", "verifyAgainstDoc")}
                   </button>
                 )}
               </div>
@@ -340,7 +340,7 @@ export default function CorpusSourceModal({
                     onClick={onClose}
                     className="mt-2 inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
                   >
-                    Verify against this document
+                    {t("sources", "verifyAgainstDoc")}
                   </button>
                 )}
               </div>
