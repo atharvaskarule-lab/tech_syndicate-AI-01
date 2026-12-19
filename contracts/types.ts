@@ -73,8 +73,3 @@ export interface EvalResult {
     ran_at: string;
     details: EvalCaseResult[];
 }
-"@ | Out-File -Encoding utf8 contracts\types.ts
-
-git add contracts / types.ts
-git commit - m "feat: add shared API contract types"
-git push origin main
