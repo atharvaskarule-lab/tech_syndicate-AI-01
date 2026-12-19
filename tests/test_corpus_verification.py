@@ -190,3 +190,70 @@ def test_evals_and_override_guardrail_remain_compatible() -> None:
         json={"action": "override", "reason": ""},
     )
     assert bad_override.status_code == 400
+
+
+def test_custom_corpus_isolation_and_review_persistence() -> None:
+    client = TestClient(app)
+
+    client.post(
+        "/api/corpus/upload",
+        files={
+            "file": (
+                "alpha_policy.txt",
+                b"Project Alpha hardware stipends are approved up to INR 40,000 per engineer.",
+                "text/plain",
+            )
+        },
+        data={
+            "corpus_id": "custom-topic-alpha",
+            "source_tier": "policy",
+            "effective_date": "2026-12-20",
+            "title": "Alpha Stipend Policy",
+        },
+    )
+    client.post(
+        "/api/corpus/upload",
+        files={
+            "file": (
+                "beta_policy.txt",
+                b"Project Beta cloud sandbox budgets require weekly VP sign-off.",
+                "text/plain",
+            )
+        },
+        data={
+            "corpus_id": "custom-topic-beta",
+            "source_tier": "policy",
+            "effective_date": "2026-12-20",
+            "title": "Beta Sandbox Policy",
+        },
+    )
+
+    alpha_resp = client.post(
+        "/api/verify",
+        json={
+            "input_text": "Project Alpha hardware stipends are approved up to INR 40,000 per engineer.",
+            "corpus_id": "custom-topic-alpha",
+            "locale": "en",
+        },
+    )
+    assert alpha_resp.status_code == 200
+    alpha_run = alpha_resp.json()
+    assert alpha_run["corpus_id"] == "custom-topic-alpha"
+    assert alpha_run["overall_status"] == "VERIFIED"
+    assert alpha_run["claims"][0]["evidence_spans"][0]["doc_title"] == "Alpha Stipend Policy"
+
+    fetched = client.get(f"/api/runs/{alpha_run['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["corpus_id"] == "custom-topic-alpha"
+
+    beta_resp = client.post(
+        "/api/verify",
+        json={
+            "input_text": "Project Alpha hardware stipends are approved up to INR 40,000 per engineer.",
+            "corpus_id": "custom-topic-beta",
+            "locale": "en",
+        },
+    )
+    assert beta_resp.status_code == 200
+    assert beta_resp.json()["overall_status"] == "UNADDRESSED"
+    assert beta_resp.json()["claims"][0]["evidence_spans"] == []
