@@ -348,3 +348,25 @@ def list_corpus_docs(corpus_id: Optional[str] = None) -> list[dict[str, Any]]:
         if corpus_id:
             return [d for d in _in_memory_docs if d.get("corpus_id") == corpus_id]
         return list(_in_memory_docs)
+
+
+def upload_storage_object(
+    bucket: str,
+    path: str,
+    data: bytes,
+    content_type: str = "application/octet-stream",
+) -> None:
+    if _supabase_client is not None:
+        _supabase_client.storage.from_(bucket).upload(
+            path=path,
+            file=data,
+            file_options={"content-type": content_type},
+        )
+
+
+def save_document_chunks(rows: list[dict[str, Any]]) -> int:
+    if not rows:
+        return 0
+    if _supabase_client is not None:
+        _supabase_client.table("document_chunks").insert(rows).execute()
+    return len(rows)

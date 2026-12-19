@@ -3,16 +3,21 @@ from __future__ import annotations
 import os
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 from uuid import uuid4
 
-import httpx
-from fastapi import FastAPI, HTTPException, Query
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env", override=True)
 
 from . import db
 from .gate import run_verification_gate
+from .ingest_docs import chunk_text, extract_text_from_upload
+from .olostep_pool import olostep_pool
 from .models import (
     ChatRequest,
     ChatResponse,
@@ -49,12 +54,6 @@ else:
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _strip_html(raw: str) -> str:
-    no_scripts = re.sub(r"<(script|style).*?>.*?</\1>", " ", raw, flags=re.I | re.S)
-    text = re.sub(r"<[^>]+>", " ", no_scripts)
-    return re.sub(r"\s+", " ", text).strip()
 
 
 @app.get("/health")
@@ -203,42 +202,131 @@ def run_evals() -> EvalResult:
 
 
 @app.post("/api/corpus/ingest-url")
-def ingest_url(req: IngestUrlRequest) -> dict[str, Any]:
-    parsed = urlparse(req.url.strip())
+def ingest_url(payload: IngestUrlRequest) -> dict[str, Any]:
+    target_url = str(payload.url).strip()
+    parsed = urlparse(target_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise HTTPException(status_code=400, detail="Only valid http/https URLs are supported.")
 
-    doc_id = str(uuid4())
-    status = "queued"
-    content_preview = ""
-    fetch_error: str | None = None
-
     try:
-        with httpx.Client(timeout=5.0, follow_redirects=False) as client:
-            resp = client.get(req.url.strip())
-            if resp.status_code == 200:
-                status = "ingested"
-                content_preview = _strip_html(resp.text)[:500]
-            else:
-                fetch_error = f"HTTP {resp.status_code}"
-    except httpx.HTTPError as exc:
-        fetch_error = str(exc)
+        markdown, key_slot = olostep_pool.scrape_markdown(target_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Olostep scrape failed across key pool: {exc}",
+        ) from exc
 
+    if not markdown:
+        raise HTTPException(status_code=422, detail="Olostep returned empty markdown content.")
+
+    doc_id = str(uuid4())
     doc: dict[str, Any] = {
         "doc_id": doc_id,
-        "corpus_id": req.corpus_id,
-        "url": req.url.strip(),
-        "title": req.title or parsed.netloc,
-        "source_tier": req.source_tier,
-        "effective_date": req.effective_date or _utc_now_iso()[:10],
-        "status": status,
-        "content_preview": content_preview,
-        "fetch_error": fetch_error,
+        "corpus_id": payload.corpus_id,
+        "url": target_url,
+        "title": payload.title or parsed.netloc,
+        "source_tier": payload.source_tier,
+        "effective_date": payload.effective_date or _utc_now_iso()[:10],
+        "status": "ingested",
+        "raw_text": markdown,
+        "content_preview": markdown[:500],
         "ingested_at": _utc_now_iso(),
     }
     saved = db.save_corpus_doc(doc)
     return {
-        "ok": True,
-        "storage_mode": db.get_storage_mode(),
+        "status": "ingested",
+        "key_slot": key_slot,
+        "characters": len(markdown),
+        "document": saved,
+    }
+
+
+@app.post("/api/corpus/upload")
+async def upload_corpus_doc(
+    file: UploadFile = File(...),
+    corpus_id: str = Form(...),
+    source_tier: str = Form("policy"),
+    effective_date: str = Form(""),
+    title: str = Form(""),
+) -> dict[str, Any]:
+    filename = (file.filename or "").strip()
+    if not filename.lower().endswith((".pdf", ".docx", ".txt", ".md")):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Allowed extensions: .pdf, .docx, .txt, .md",
+        )
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    doc_id = str(uuid4())
+    safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename).name) or "upload.bin"
+    storage_path = f"{corpus_id}/{doc_id}_{safe_filename}"
+    content_type = file.content_type or "application/octet-stream"
+
+    try:
+        db.upload_storage_object(
+            bucket="policy-corpus",
+            path=storage_path,
+            data=raw_bytes,
+            content_type=content_type,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Supabase storage upload failed: {exc}",
+        ) from exc
+
+    text = extract_text_from_upload(filename, raw_bytes)
+    if not text:
+        raise HTTPException(
+            status_code=422,
+            detail="No extractable text found in uploaded document.",
+        )
+
+    resolved_title = title.strip() or Path(filename).name
+    resolved_date = effective_date.strip() or _utc_now_iso()[:10]
+    doc: dict[str, Any] = {
+        "doc_id": doc_id,
+        "corpus_id": corpus_id,
+        "url": storage_path,
+        "title": resolved_title,
+        "source_tier": source_tier,
+        "effective_date": resolved_date,
+        "status": "uploaded",
+        "raw_text": text,
+        "content_preview": text[:500],
+        "ingested_at": _utc_now_iso(),
+    }
+    saved = db.save_corpus_doc(doc)
+
+    chunks = chunk_text(text)
+    count = 0
+    if chunks:
+        chunk_rows = [
+            {
+                "document_id": doc_id,
+                "corpus_id": corpus_id,
+                "storage_path": storage_path,
+                "doc_title": resolved_title,
+                "source_tier": source_tier,
+                "effective_date": resolved_date,
+                "content": chunk,
+                "embedding": None,
+            }
+            for chunk in chunks
+        ]
+        try:
+            count = db.save_document_chunks(chunk_rows)
+        except Exception:
+            count = 0
+
+    return {
+        "status": "uploaded",
+        "storage_path": storage_path,
+        "chunks_inserted": count,
         "document": saved,
     }

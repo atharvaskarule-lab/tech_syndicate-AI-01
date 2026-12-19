@@ -113,5 +113,5 @@ class IngestUrlRequest(BaseModel):
     url: str = Field(..., min_length=1)
     corpus_id: str = "default"
     title: Optional[str] = None
-    source_tier: SourceTier = "policy"
+    source_tier: str = "tier_2"
     effective_date: Optional[str] = None
