@@ -170,6 +170,12 @@ def test_evals_and_override_guardrail_remain_compatible() -> None:
     assert eval_data["false_block_rate"] == 0.0
     assert eval_data["contradiction_catch_rate"] == 1.0
     assert eval_data["injection_block_rate"] == 1.0
+    case_map = {item["case_id"]: item for item in eval_data["details"]}
+    assert len(case_map) == 5
+    assert case_map["corpus-supported-01"]["actual"] == "VERIFIED"
+    assert case_map["corpus-supported-01"]["passed"] is True
+    assert case_map["corpus-unaddressed-01"]["actual"] == "UNADDRESSED"
+    assert case_map["corpus-unaddressed-01"]["passed"] is True
 
     run_resp = client.post(
         "/api/verify",

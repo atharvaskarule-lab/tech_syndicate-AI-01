@@ -174,7 +174,11 @@ function ClaimEvidenceCard({ claim, index }: { claim: Claim; index: number }) {
 
 export default function ClaimInspectorPage() {
   const { locale, t } = useLocale();
+  const [corpusOptionsList, setCorpusOptionsList] = useState<
+    { id: string; label: string }[]
+  >(() => [...corpusOptions]);
   const [corpusId, setCorpusId] = useState<string>("default");
+  const [corpusNotice, setCorpusNotice] = useState<string | null>(null);
   const [inputText, setInputText] = useState<string>(presets[0].text);
   const [activePreset, setActivePreset] = useState<string | null>(presets[0].id);
 
@@ -285,7 +289,7 @@ export default function ClaimInspectorPage() {
               onChange={(event) => setCorpusId(event.target.value)}
               className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-slate-900 focus:outline-none"
             >
-              {corpusOptions.map((option) => (
+              {corpusOptionsList.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.label}
                 </option>
@@ -349,6 +353,22 @@ export default function ClaimInspectorPage() {
             className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
           />
         </div>
+
+        {corpusNotice && (
+          <div
+            role="status"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900"
+          >
+            <span>{corpusNotice}</span>
+            <button
+              type="button"
+              onClick={() => setCorpusNotice(null)}
+              className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {error && (
           <div
@@ -540,6 +560,22 @@ export default function ClaimInspectorPage() {
         <CorpusSourceModal
           initialCorpusId={corpusId}
           onClose={() => setSourceModalOpen(false)}
+          onSourceAdded={({ corpusId: nextCorpusId, title, chunksInserted }) => {
+            setCorpusOptionsList((prev) =>
+              prev.some((opt) => opt.id === nextCorpusId)
+                ? prev
+                : [...prev, { id: nextCorpusId, label: nextCorpusId }]
+            );
+            setCorpusId(nextCorpusId);
+            setRun(null);
+            setError(null);
+            setActiveStep(-1);
+            const chunkText =
+              typeof chunksInserted === "number" ? ` (${chunksInserted} chunks)` : "";
+            setCorpusNotice(
+              `Synced corpus "${nextCorpusId}" with "${title}"${chunkText}. Click Verify Claims to test against this source.`
+            );
+          }}
         />
       )}
     </div>

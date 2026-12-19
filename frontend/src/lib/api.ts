@@ -58,6 +58,24 @@ export interface UploadCorpusFilePayload {
   effective_date: string;
 }
 
+export interface UploadCorpusFileResponse {
+  status: string;
+  storage_path: string;
+  chunks_inserted: number;
+  document: {
+    doc_id: string;
+    corpus_id: string;
+    url: string;
+    title: string;
+    source_tier: string;
+    effective_date: string;
+    status: string;
+    raw_text?: string;
+    content_preview?: string;
+    ingested_at: string;
+  };
+}
+
 export interface IngestUrlResponse {
   ok: boolean;
   storage_mode: StorageMode;
@@ -209,14 +227,14 @@ export function runEvals(): Promise<EvalResult> {
 
 export function uploadCorpusFile(
   payload: UploadCorpusFilePayload
-): Promise<unknown> {
+): Promise<UploadCorpusFileResponse> {
   const formData = new FormData();
   formData.append("file", payload.file, payload.file.name);
   formData.append("corpus_id", payload.corpus_id);
   formData.append("source_tier", payload.source_tier);
   formData.append("effective_date", payload.effective_date);
 
-  return request<unknown>("/api/corpus/upload", {
+  return request<UploadCorpusFileResponse>("/api/corpus/upload", {
     method: "POST",
     body: formData,
   });

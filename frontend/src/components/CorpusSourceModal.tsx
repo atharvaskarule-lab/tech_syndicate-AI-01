@@ -12,6 +12,11 @@ import type { SourceTier } from "@/lib/types";
 type CorpusSourceModalProps = {
   initialCorpusId: string;
   onClose: () => void;
+  onSourceAdded?: (info: {
+    corpusId: string;
+    title: string;
+    chunksInserted?: number;
+  }) => void;
 };
 
 type Feedback = {
@@ -34,6 +39,7 @@ function getKeySlot(response: unknown): 1 | 2 | 3 | undefined {
 export default function CorpusSourceModal({
   initialCorpusId,
   onClose,
+  onSourceAdded,
 }: CorpusSourceModalProps) {
   const { t } = useLocale();
   const [activeTab, setActiveTab] = useState<"upload" | "url">("upload");
@@ -56,13 +62,25 @@ export default function CorpusSourceModal({
     setSubmitting(true);
     setFeedback(null);
     try {
-      await uploadCorpusFile({
+      const resolvedCorpusId = corpusId.trim() || "default";
+      const result = await uploadCorpusFile({
         file,
-        corpus_id: corpusId.trim(),
+        corpus_id: resolvedCorpusId,
         source_tier: sourceTier,
         effective_date: effectiveDate,
       });
-      setFeedback({ kind: "success", message: t("sources", "successUpload") });
+      const uploadedTitle = result.document?.title || file.name;
+      const chunksCount = result.chunks_inserted ?? 0;
+      const syncedCorpusId = result.document?.corpus_id || resolvedCorpusId;
+      setFeedback({
+        kind: "success",
+        message: `${t("sources", "successUpload")} "${uploadedTitle}" (${chunksCount} chunks indexed in ${syncedCorpusId}).`,
+      });
+      onSourceAdded?.({
+        corpusId: syncedCorpusId,
+        title: uploadedTitle,
+        chunksInserted: chunksCount,
+      });
     } catch (error) {
       setFeedback({
         kind: "error",
@@ -88,10 +106,16 @@ export default function CorpusSourceModal({
 
     try {
       const response = await ingestUrl(payload);
+      const syncedCorpusId = response.document?.corpus_id || payload.corpus_id || "default";
+      const ingestedTitle = response.document?.title || payload.title || payload.url;
       setFeedback({
         kind: "success",
-        message: t("sources", "successIngest"),
+        message: `${t("sources", "successIngest")} "${ingestedTitle}" (${syncedCorpusId}).`,
         keySlot: getKeySlot(response),
+      });
+      onSourceAdded?.({
+        corpusId: syncedCorpusId,
+        title: ingestedTitle,
       });
     } catch (error) {
       setFeedback({
@@ -216,11 +240,23 @@ export default function CorpusSourceModal({
             </div>
 
             {feedback && (
-              <p role={feedback.kind === "error" ? "alert" : "status"} className={`rounded-lg px-3 py-2 text-sm ${
-                feedback.kind === "success" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
-              }`}>
-                {feedback.message}
-              </p>
+              <div
+                role={feedback.kind === "error" ? "alert" : "status"}
+                className={`rounded-lg px-3 py-2.5 text-sm ${
+                  feedback.kind === "success" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
+                }`}
+              >
+                <p>{feedback.message}</p>
+                {feedback.kind === "success" && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="mt-2 inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                  >
+                    Verify against this document
+                  </button>
+                )}
+              </div>
             )}
 
             <button
@@ -297,6 +333,15 @@ export default function CorpusSourceModal({
                   <p className="mt-1 font-semibold">
                     {t("sources", "keySlot")}: {feedback.keySlot}
                   </p>
+                )}
+                {feedback.kind === "success" && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="mt-2 inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                  >
+                    Verify against this document
+                  </button>
                 )}
               </div>
             )}

@@ -93,6 +93,23 @@ _EVAL_SUITE_BASELINE: list[dict[str, Any]] = [
     }
 ]
 
+_EVAL_CORPUS_RETRIEVAL_CHUNKS: list[dict[str, Any]] = [
+    {
+        "id": "eval-retrieval-01",
+        "document_id": "eval-travel-doc-2026",
+        "corpus_id": "eval-corpus-retrieval",
+        "doc_title": "Corporate Travel & Expense Policy 2026",
+        "source_tier": "policy",
+        "effective_date": "2026-12-19",
+        "content": (
+            "Employees traveling for approved client visits may claim AC 2-tier train fare "
+            "and hotel accommodation up to INR 6,500 per night with GST receipts."
+        ),
+        "embedding": None,
+        "is_quarantined": False,
+    }
+]
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -544,6 +561,8 @@ def run_verification_gate(
     chunks = db.list_corpus_chunks(corpus_id)
     if not chunks and corpus_id == "eval-suite":
         chunks = _EVAL_SUITE_BASELINE
+    elif not chunks and corpus_id == "eval-corpus-retrieval":
+        chunks = _EVAL_CORPUS_RETRIEVAL_CHUNKS
 
     claim_texts = _split_claims(cleaned_text)
     claims = [_evaluate_single_claim(ct, chunks) for ct in claim_texts]
