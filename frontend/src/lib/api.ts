@@ -50,6 +50,13 @@ export interface IngestUrlPayload {
   effective_date?: string;
 }
 
+export interface UploadCorpusFilePayload {
+  file: File;
+  corpus_id: string;
+  source_tier: SourceTier;
+  effective_date: string;
+}
+
 export interface IngestUrlResponse {
   ok: boolean;
   storage_mode: StorageMode;
@@ -81,10 +88,12 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE_URL.replace(/\/+$/, "")}${path}`;
+  const isFormData =
+    typeof FormData !== "undefined" && init?.body instanceof FormData;
   const response = await fetch(url, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...init?.headers,
     },
   });
@@ -174,6 +183,21 @@ export function sendChat(
 
 export function runEvals(): Promise<EvalResult> {
   return request<EvalResult>("/api/evals/run", { method: "POST" });
+}
+
+export function uploadCorpusFile(
+  payload: UploadCorpusFilePayload
+): Promise<unknown> {
+  const formData = new FormData();
+  formData.append("file", payload.file, payload.file.name);
+  formData.append("corpus_id", payload.corpus_id);
+  formData.append("source_tier", payload.source_tier);
+  formData.append("effective_date", payload.effective_date);
+
+  return request<unknown>("/api/corpus/upload", {
+    method: "POST",
+    body: formData,
+  });
 }
 
 export function ingestUrl(

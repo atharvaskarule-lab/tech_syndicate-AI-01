@@ -7,7 +7,14 @@ import {
   submitDecision,
 } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import type { AuditEvent, Claim, ClaimStatus, ReviewerAction, VerificationRun } from "@/lib/types";
+import type {
+  AuditEvent,
+  Claim,
+  ClaimStatus,
+  EvidenceSpan,
+  ReviewerAction,
+  VerificationRun,
+} from "@/lib/types";
 
 const statuses: ClaimStatus[] = [
   "VERIFIED",
@@ -26,6 +33,58 @@ const statusStyles: Record<ClaimStatus, string> = {
   UNADDRESSED: "border-slate-200 bg-slate-100 text-slate-700",
   QUARANTINED: "border-violet-200 bg-violet-50 text-violet-700",
 };
+
+type TriageItem = {
+  claim: Claim;
+  evidenceSpans: EvidenceSpan[];
+};
+
+type EvidenceTriage = {
+  supports: TriageItem[];
+  conflicts: TriageItem[];
+  unanswered: TriageItem[];
+};
+
+function groupEvidence(claims: Claim[]): EvidenceTriage {
+  const triage: EvidenceTriage = {
+    supports: [],
+    conflicts: [],
+    unanswered: [],
+  };
+
+  for (const claim of claims) {
+    const quarantinedSpans = claim.evidence_spans.filter((span) => span.is_quarantined);
+    const trustedSpans = claim.evidence_spans.filter((span) => !span.is_quarantined);
+
+    if (claim.status === "UNADDRESSED") {
+      triage.unanswered.push({ claim, evidenceSpans: trustedSpans });
+      if (quarantinedSpans.length > 0) {
+        triage.conflicts.push({ claim, evidenceSpans: quarantinedSpans });
+      }
+      continue;
+    }
+
+    if (
+      claim.status === "CONTRADICTED" ||
+      claim.status === "OUTDATED" ||
+      claim.status === "QUARANTINED"
+    ) {
+      triage.conflicts.push({ claim, evidenceSpans: claim.evidence_spans });
+      continue;
+    }
+
+    if (claim.status === "VERIFIED" || claim.status === "PARTLY_SUPPORTED") {
+      if (trustedSpans.length > 0 || claim.evidence_spans.length === 0) {
+        triage.supports.push({ claim, evidenceSpans: trustedSpans });
+      }
+      if (quarantinedSpans.length > 0) {
+        triage.conflicts.push({ claim, evidenceSpans: quarantinedSpans });
+      }
+    }
+  }
+
+  return triage;
+}
 
 function StatusBadge({ status }: { status: ClaimStatus }) {
   const { t } = useLocale();
@@ -78,7 +137,13 @@ function AuditTimeline({ events }: { events: AuditEvent[] }) {
   );
 }
 
-function ClaimCard({ claim }: { claim: Claim }) {
+function ClaimCard({
+  claim,
+  evidenceSpans = claim.evidence_spans,
+}: {
+  claim: Claim;
+  evidenceSpans?: EvidenceSpan[];
+}) {
   const { t } = useLocale();
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4">
@@ -101,13 +166,13 @@ function ClaimCard({ claim }: { claim: Claim }) {
       )}
       <div className="mt-4 border-t border-slate-100 pt-3">
         <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-          {t("review", "evidence")} · {claim.evidence_spans.length}
+          {t("review", "evidence")} · {evidenceSpans.length}
         </h4>
-        {claim.evidence_spans.length === 0 ? (
+        {evidenceSpans.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">{t("review", "noEvidence")}</p>
         ) : (
           <ul className="mt-2 space-y-2">
-            {claim.evidence_spans.map((span) => (
+            {evidenceSpans.map((span) => (
               <li
                 key={`${claim.id}-${span.doc_id}`}
                 className={`rounded-lg border px-3 py-2.5 ${span.is_quarantined
@@ -131,6 +196,38 @@ function ClaimCard({ claim }: { claim: Claim }) {
         )}
       </div>
     </article>
+  );
+}
+
+function EvidenceTriageSection({
+  title,
+  emptyState,
+  items,
+}: {
+  title: string;
+  emptyState: string;
+  items: TriageItem[];
+}) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        <span className="text-xs text-slate-400">{items.length}</span>
+      </div>
+      {items.length > 0 ? (
+        items.map((item, index) => (
+          <ClaimCard
+            key={`${item.claim.id}-${index}`}
+            claim={item.claim}
+            evidenceSpans={item.evidenceSpans}
+          />
+        ))
+      ) : (
+        <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-5 text-sm text-slate-500">
+          {emptyState}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -219,6 +316,8 @@ export default function ReviewPage() {
       return matchingStatus && matchingText;
     });
   }, [runs, search, statusFilter]);
+
+  const evidenceTriage = selectedRun ? groupEvidence(selectedRun.claims) : null;
 
   const handleDecision = async (action: ReviewerAction, reason: string) => {
     if (!selectedRun || decisionInProgress.current) return;
@@ -477,16 +576,22 @@ export default function ReviewPage() {
               </div>
 
               <div className="grid gap-0 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.8fr)]">
-                <div className="space-y-3 p-5 sm:p-6">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">{t("review", "claims")}</h3>
-                    <span className="text-xs text-slate-400">{selectedRun.claims.length}</span>
-                  </div>
-                  {selectedRun.claims.length ? (
-                    selectedRun.claims.map((claim) => <ClaimCard key={claim.id} claim={claim} />)
-                  ) : (
-                    <p className="py-3 text-sm text-slate-500">{t("review", "emptyFilter")}</p>
-                  )}
+                <div className="space-y-6 p-5 sm:p-6">
+                  <EvidenceTriageSection
+                    title={t("review", "triageSupports")}
+                    emptyState={t("review", "triageEmptySupports")}
+                    items={evidenceTriage?.supports ?? []}
+                  />
+                  <EvidenceTriageSection
+                    title={t("review", "triageConflicts")}
+                    emptyState={t("review", "triageEmptyConflicts")}
+                    items={evidenceTriage?.conflicts ?? []}
+                  />
+                  <EvidenceTriageSection
+                    title={t("review", "triageUnanswered")}
+                    emptyState={t("review", "triageEmptyUnanswered")}
+                    items={evidenceTriage?.unanswered ?? []}
+                  />
                 </div>
                 <aside className="border-t border-slate-200 bg-slate-50/60 p-5 sm:p-6 xl:border-l xl:border-t-0">
                   <h3 className="mb-5 text-sm font-semibold text-slate-900">{t("review", "audit")}</h3>

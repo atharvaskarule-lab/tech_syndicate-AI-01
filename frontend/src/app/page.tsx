@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import CorpusSourceModal from "@/components/CorpusSourceModal";
 import EvidenceCopilot from "@/components/EvidenceCopilot";
 import { ApiError, verifyClaim } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
@@ -182,6 +183,7 @@ export default function ClaimInspectorPage() {
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<VerificationRun | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
 
   useEffect(() => {
     if (!isVerifying) return;
@@ -245,18 +247,27 @@ export default function ClaimInspectorPage() {
           </p>
         </div>
 
-        {run && (
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setCopilotOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:border-slate-400 hover:bg-slate-50"
+            onClick={() => setSourceModalOpen(true)}
+            className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-700"
           >
-            <span className="inline-flex size-5 items-center justify-center rounded bg-slate-900 text-[10px] font-bold text-white">
-              E
-            </span>
-            Open EvidenceCopilot
+            {t("sources", "addButton")}
           </button>
-        )}
+          {run && (
+            <button
+              type="button"
+              onClick={() => setCopilotOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:border-slate-400 hover:bg-slate-50"
+            >
+              <span className="inline-flex size-5 items-center justify-center rounded bg-slate-900 text-[10px] font-bold text-white">
+                E
+              </span>
+              Open EvidenceCopilot
+            </button>
+          )}
+        </div>
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
@@ -523,6 +534,12 @@ export default function ClaimInspectorPage() {
           runId={run.id}
           corpusId={run.corpus_id}
           overallStatus={run.overall_status}
+        />
+      )}
+      {sourceModalOpen && (
+        <CorpusSourceModal
+          initialCorpusId={corpusId}
+          onClose={() => setSourceModalOpen(false)}
         />
       )}
     </div>

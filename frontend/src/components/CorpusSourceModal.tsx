@@ -1,0 +1,316 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  ingestUrl,
+  uploadCorpusFile,
+  type IngestUrlPayload,
+} from "@/lib/api";
+import { useLocale } from "@/lib/i18n";
+import type { SourceTier } from "@/lib/types";
+
+type CorpusSourceModalProps = {
+  initialCorpusId: string;
+  onClose: () => void;
+};
+
+type Feedback = {
+  kind: "success" | "error";
+  message: string;
+  keySlot?: 1 | 2 | 3;
+};
+
+const sourceTiers: SourceTier[] = ["policy", "notice", "memo", "faq"];
+
+function getKeySlot(response: unknown): 1 | 2 | 3 | undefined {
+  if (typeof response !== "object" || response === null || !("key_slot" in response)) {
+    return undefined;
+  }
+
+  const keySlot = response.key_slot;
+  return keySlot === 1 || keySlot === 2 || keySlot === 3 ? keySlot : undefined;
+}
+
+export default function CorpusSourceModal({
+  initialCorpusId,
+  onClose,
+}: CorpusSourceModalProps) {
+  const { t } = useLocale();
+  const [activeTab, setActiveTab] = useState<"upload" | "url">("upload");
+  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState("");
+  const [corpusId, setCorpusId] = useState(initialCorpusId);
+  const [title, setTitle] = useState("");
+  const [sourceTier, setSourceTier] = useState<SourceTier>("policy");
+  const [effectiveDate, setEffectiveDate] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+  async function handleUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file) {
+      setFeedback({ kind: "error", message: t("sources", "fileHint") });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await uploadCorpusFile({
+        file,
+        corpus_id: corpusId.trim(),
+        source_tier: sourceTier,
+        effective_date: effectiveDate,
+      });
+      setFeedback({ kind: "success", message: t("sources", "successUpload") });
+    } catch (error) {
+      setFeedback({
+        kind: "error",
+        message: error instanceof Error ? error.message : t("sources", "uploadError"),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUrlIngest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload: IngestUrlPayload = {
+      url: url.trim(),
+      corpus_id: corpusId.trim(),
+      title: title.trim() || undefined,
+      source_tier: sourceTier,
+      effective_date: effectiveDate,
+    };
+
+    try {
+      const response = await ingestUrl(payload);
+      setFeedback({
+        kind: "success",
+        message: t("sources", "successIngest"),
+        keySlot: getKeySlot(response),
+      });
+    } catch (error) {
+      setFeedback({
+        kind: "error",
+        message: error instanceof Error ? error.message : t("sources", "ingestError"),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !submitting) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="corpus-source-title"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 id="corpus-source-title" className="text-lg font-semibold text-slate-950">
+              {t("sources", "heading")}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">{corpusId}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label={t("sources", "close")}
+            className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+          >
+            <span aria-hidden="true" className="text-2xl leading-none">×</span>
+          </button>
+        </div>
+
+        <div className="px-5 pt-4">
+          <div role="tablist" aria-label={t("sources", "heading")} className="grid grid-cols-2 rounded-lg bg-slate-100 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "upload"}
+              onClick={() => {
+                setActiveTab("upload");
+                setFeedback(null);
+              }}
+              className={`rounded-md px-3 py-2 text-sm font-medium transition ${
+                activeTab === "upload" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {t("sources", "uploadTab")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "url"}
+              onClick={() => {
+                setActiveTab("url");
+                setFeedback(null);
+              }}
+              className={`rounded-md px-3 py-2 text-sm font-medium transition ${
+                activeTab === "url" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {t("sources", "ingestTab")}
+            </button>
+          </div>
+        </div>
+
+        {activeTab === "upload" ? (
+          <form onSubmit={handleUpload} className="space-y-4 px-5 py-5">
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+              <span>{t("sources", "file")}</span>
+              <input
+                type="file"
+                accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                required
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700"
+              />
+              <span className="block text-xs font-normal text-slate-500">{t("sources", "fileHint")}</span>
+            </label>
+
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+              <span>{t("sources", "corpusId")}</span>
+              <input
+                value={corpusId}
+                onChange={(event) => setCorpusId(event.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                <span>{t("sources", "sourceTier")}</span>
+                <select
+                  value={sourceTier}
+                  onChange={(event) => setSourceTier(event.target.value as SourceTier)}
+                  required
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+                >
+                  {sourceTiers.map((tier) => <option key={tier} value={tier}>{tier}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                <span>{t("sources", "effectiveDate")}</span>
+                <input
+                  type="date"
+                  value={effectiveDate}
+                  onChange={(event) => setEffectiveDate(event.target.value)}
+                  required
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+                />
+              </label>
+            </div>
+
+            {feedback && (
+              <p role={feedback.kind === "error" ? "alert" : "status"} className={`rounded-lg px-3 py-2 text-sm ${
+                feedback.kind === "success" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
+              }`}>
+                {feedback.message}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"
+            >
+              {submitting ? t("sources", "uploading") : t("sources", "uploadSubmit")}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleUrlIngest} className="space-y-4 px-5 py-5">
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+              <span>{t("sources", "url")}</span>
+              <input
+                type="url"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                required
+                placeholder="https://example.com/policy"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+              />
+            </label>
+
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+              <span>{t("sources", "corpusId")}</span>
+              <input
+                value={corpusId}
+                onChange={(event) => setCorpusId(event.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+              />
+            </label>
+
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+              <span>{t("sources", "title")}</span>
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                <span>{t("sources", "sourceTier")}</span>
+                <select
+                  value={sourceTier}
+                  onChange={(event) => setSourceTier(event.target.value as SourceTier)}
+                  required
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+                >
+                  {sourceTiers.map((tier) => <option key={tier} value={tier}>{tier}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                <span>{t("sources", "effectiveDate")}</span>
+                <input
+                  type="date"
+                  value={effectiveDate}
+                  onChange={(event) => setEffectiveDate(event.target.value)}
+                  required
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+                />
+              </label>
+            </div>
+
+            {feedback && (
+              <div role={feedback.kind === "error" ? "alert" : "status"} className={`rounded-lg px-3 py-2 text-sm ${
+                feedback.kind === "success" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
+              }`}>
+                <p>{feedback.message}</p>
+                {feedback.keySlot && (
+                  <p className="mt-1 font-semibold">
+                    {t("sources", "keySlot")}: {feedback.keySlot}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"
+            >
+              {submitting ? t("sources", "ingesting") : t("sources", "ingestSubmit")}
+            </button>
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}
