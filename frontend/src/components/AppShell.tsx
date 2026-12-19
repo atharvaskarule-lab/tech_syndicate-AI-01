@@ -1,10 +1,18 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
 import type { Locale } from "@/lib/types";
 import { useLocale } from "@/lib/i18n";
+import {
+  AUTH_STATE_EVENT,
+  DEMO_SESSION_STORAGE_KEY,
+  getSupabaseBrowserClient,
+  isDemoSessionActive,
+  setDemoSessionActive,
+} from "@/lib/supabaseBrowser";
 
 const navigation = [
   { href: "/", key: "inspector" },
@@ -25,10 +33,106 @@ const themeOptions: { mode: ThemeMode; shortLabel: string; label: string }[] = [
   { mode: "contrast", shortLabel: "HC", label: "High-contrast theme" },
 ];
 
+const requireAuth = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { locale, setLocale, t } = useLocale();
   const { mode, setMode } = useTheme();
+
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [demoActive, setDemoActive] = useState(false);
+  const [authHydrated, setAuthHydrated] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const supabase = getSupabaseBrowserClient();
+
+    const syncDemo = () => {
+      if (!mounted) return;
+      setDemoActive(isDemoSessionActive());
+    };
+
+    syncDemo();
+
+    if (supabase) {
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!mounted) return;
+          setUserEmail(data.session?.user?.email ?? null);
+          setAuthHydrated(true);
+        })
+        .catch(() => {
+          if (!mounted) return;
+          setAuthHydrated(true);
+        });
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (!mounted) return;
+        setUserEmail(session?.user?.email ?? null);
+        setAuthHydrated(true);
+      });
+
+      const handleStorage = (event: StorageEvent) => {
+        if (event.key === DEMO_SESSION_STORAGE_KEY || event.key === null) {
+          syncDemo();
+        }
+      };
+
+      window.addEventListener(AUTH_STATE_EVENT, syncDemo);
+      window.addEventListener("storage", handleStorage);
+
+      return () => {
+        mounted = false;
+        subscription.unsubscribe();
+        window.removeEventListener(AUTH_STATE_EVENT, syncDemo);
+        window.removeEventListener("storage", handleStorage);
+      };
+    } else {
+      setAuthHydrated(true);
+      const handleStorage = (event: StorageEvent) => {
+        if (event.key === DEMO_SESSION_STORAGE_KEY || event.key === null) {
+          syncDemo();
+        }
+      };
+      window.addEventListener(AUTH_STATE_EVENT, syncDemo);
+      window.addEventListener("storage", handleStorage);
+
+      return () => {
+        mounted = false;
+        window.removeEventListener(AUTH_STATE_EVENT, syncDemo);
+        window.removeEventListener("storage", handleStorage);
+      };
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!requireAuth || !authHydrated) return;
+    if (!userEmail && !demoActive && pathname !== "/login") {
+      router.replace("/login");
+    }
+  }, [authHydrated, demoActive, pathname, router, userEmail]);
+
+  const handleSignOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Proceed with clearing local state even if signOut request fails.
+      }
+    }
+    setDemoSessionActive(false);
+    setUserEmail(null);
+    setDemoActive(false);
+    if (requireAuth && pathname !== "/login") {
+      router.replace("/login");
+    }
+  };
 
   return (
     <div className="te-shell min-h-screen text-slate-900">
@@ -107,11 +211,59 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
               ))}
             </div>
+
+            {userEmail ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
+                <span
+                  className="max-w-[160px] truncate text-xs font-medium text-slate-700"
+                  title={userEmail}
+                >
+                  {userEmail}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="rounded px-2 py-0.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                >
+                  {t("auth", "signOut")}
+                </button>
+              </div>
+            ) : demoActive ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1">
+                <span className="text-xs font-semibold text-amber-800">
+                  {t("auth", "guestBadge")}
+                </span>
+                <Link
+                  href="/login"
+                  className="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-700 transition hover:bg-white/70 hover:text-slate-900"
+                >
+                  {t("auth", "signInLink")}
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="rounded px-1.5 py-0.5 text-xs font-semibold text-amber-900 transition hover:bg-white/70"
+                >
+                  {t("auth", "signOut")}
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  pathname === "/login"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                {t("auth", "signInLink")}
+              </Link>
+            )}
           </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
-        {children}
+        {requireAuth && !authHydrated && pathname !== "/login" ? null : children}
       </main>
     </div>
   );
