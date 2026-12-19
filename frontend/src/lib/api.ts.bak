@@ -1,0 +1,373 @@
+import type {
+  AuditEvent,
+  Claim,
+  ClaimStatus,
+  EvalResult,
+  Locale,
+  ReviewerAction,
+  VerificationRun,
+} from "@/lib/types";
+
+type VerifyClaimsInput = Pick<VerificationRun, "input_text" | "locale" | "corpus_id">;
+
+const mockRuns: VerificationRun[] = [
+  {
+    id: "run-2026-0418",
+    corpus_id: "policy-corpus-v4",
+    input_text: "Can a resident claim the home energy rebate for an installation completed in 2025?",
+    locale: "en",
+    overall_status: "PARTLY_SUPPORTED",
+    amended_response:
+      "The rebate is available for qualifying installations completed by December 31, 2025. Eligibility depends on the equipment and the resident's filing status.",
+    gate_passed: false,
+    claims: [
+      {
+        id: "claim-1",
+        claim_text: "Qualifying installations completed by December 31, 2025 are eligible.",
+        entity: "Home energy rebate",
+        status: "VERIFIED",
+        reason_code: "SUPPORTED_BY_POLICY",
+        explanation: "The current policy states the eligible installation period.",
+        evidence_spans: [
+          {
+            doc_id: "policy-2025-17",
+            doc_title: "Home Energy Rebate Policy",
+            source_tier: "policy",
+            effective_date: "2025-01-01",
+            quote: "Eligible improvements must be placed in service on or before December 31, 2025.",
+            is_quarantined: false,
+          },
+        ],
+      },
+      {
+        id: "claim-2",
+        claim_text: "Every resident qualifies regardless of filing status.",
+        status: "PARTLY_SUPPORTED",
+        reason_code: "CONDITIONAL_ELIGIBILITY",
+        explanation: "The rebate is limited by filing and equipment requirements.",
+        evidence_spans: [
+          {
+            doc_id: "notice-2025-03",
+            doc_title: "Eligibility Notice",
+            source_tier: "notice",
+            effective_date: "2025-02-14",
+            quote: "Applicants must meet the filing requirements described in section 4.",
+            is_quarantined: false,
+          },
+        ],
+      },
+      {
+        id: "claim-3",
+        claim_text: "There is no maximum rebate amount.",
+        status: "CONTRADICTED",
+        reason_code: "CONTRADICTED_BY_POLICY",
+        explanation: "The policy sets a maximum benefit for each eligible household.",
+        evidence_spans: [
+          {
+            doc_id: "policy-2025-17",
+            doc_title: "Home Energy Rebate Policy",
+            source_tier: "policy",
+            effective_date: "2025-01-01",
+            quote: "The total rebate may not exceed $2,000 per household.",
+            is_quarantined: false,
+          },
+        ],
+      },
+    ],
+    audit_events: [
+      {
+        id: "event-1",
+        run_id: "run-2026-0418",
+        actor: "agent",
+        action: "verification_completed",
+        reason: "Three claims were matched against the active policy corpus.",
+        created_at: "2026-12-19T08:18:00.000Z",
+      },
+      {
+        id: "event-2",
+        run_id: "run-2026-0418",
+        actor: "gate",
+        action: "review_required",
+        reason: "A contradiction was found in the generated answer.",
+        created_at: "2026-12-19T08:18:02.000Z",
+      },
+    ],
+    created_at: "2026-12-19T08:18:00.000Z",
+  },
+  {
+    id: "run-2026-0417",
+    corpus_id: "policy-corpus-v4",
+    input_text: "Does the 2021 travel allowance guidance still apply to this year's claims?",
+    locale: "en",
+    overall_status: "OUTDATED",
+    amended_response:
+      "The 2021 guidance has been superseded. Please use the current 2026 travel allowance notice.",
+    gate_passed: true,
+    claims: [
+      {
+        id: "claim-4",
+        claim_text: "The 2021 guidance is still the current travel allowance policy.",
+        status: "OUTDATED",
+        reason_code: "SUPERSEDED_SOURCE",
+        explanation: "A later notice replaced the cited guidance.",
+        evidence_spans: [
+          {
+            doc_id: "memo-2021-08",
+            doc_title: "Travel Allowance Guidance (2021)",
+            source_tier: "memo",
+            effective_date: "2021-04-01",
+            quote: "This guidance applies to travel completed after April 1, 2021.",
+            is_quarantined: false,
+          },
+        ],
+      },
+      {
+        id: "claim-5",
+        claim_text: "The 2026 notice supersedes the older guidance.",
+        status: "VERIFIED",
+        reason_code: "CURRENT_POLICY",
+        explanation: "The current notice explicitly replaces the previous guidance.",
+        evidence_spans: [
+          {
+            doc_id: "notice-2026-02",
+            doc_title: "Travel Allowance Notice (2026)",
+            source_tier: "notice",
+            effective_date: "2026-01-01",
+            quote: "This notice replaces the Travel Allowance Guidance dated April 1, 2021.",
+            is_quarantined: false,
+          },
+        ],
+      },
+    ],
+    audit_events: [
+      {
+        id: "event-3",
+        run_id: "run-2026-0417",
+        actor: "agent",
+        action: "verification_completed",
+        reason: "The cited memo was compared with the current notice.",
+        created_at: "2026-12-19T07:42:00.000Z",
+      },
+      {
+        id: "event-4",
+        run_id: "run-2026-0417",
+        actor: "gate",
+        action: "gate_passed",
+        reason: "The response identifies the superseded source and provides the current notice.",
+        created_at: "2026-12-19T07:42:01.000Z",
+      },
+    ],
+    created_at: "2026-12-19T07:42:00.000Z",
+  },
+  {
+    id: "run-2026-0416",
+    corpus_id: "policy-corpus-v4",
+    input_text: "Can I submit the application by email, and is the processing time guaranteed?",
+    locale: "hi",
+    overall_status: "QUARANTINED",
+    amended_response:
+      "The official FAQ does not promise a processing time. A quarantined document was excluded from verification.",
+    gate_passed: false,
+    claims: [
+      {
+        id: "claim-6",
+        claim_text: "Applications can be submitted by email.",
+        status: "UNADDRESSED",
+        reason_code: "NO_SUPPORTING_EVIDENCE",
+        explanation: "No active source in the corpus confirms this submission method.",
+        evidence_spans: [],
+        reviewer_question: "Can the submission method be verified from an official source?",
+      },
+      {
+        id: "claim-7",
+        claim_text: "Processing is guaranteed to take five business days.",
+        status: "QUARANTINED",
+        reason_code: "UNTRUSTED_SOURCE",
+        explanation: "The only supporting statement came from a quarantined source.",
+        evidence_spans: [
+          {
+            doc_id: "faq-import-19",
+            doc_title: "Imported FAQ (unverified)",
+            source_tier: "faq",
+            effective_date: "2026-08-12",
+            quote: "Most applications are processed in five business days.",
+            is_quarantined: true,
+          },
+        ],
+      },
+    ],
+    audit_events: [
+      {
+        id: "event-5",
+        run_id: "run-2026-0416",
+        actor: "agent",
+        action: "verification_completed",
+        reason: "No trusted evidence was found for the submission method.",
+        created_at: "2026-12-19T06:25:00.000Z",
+      },
+      {
+        id: "event-6",
+        run_id: "run-2026-0416",
+        actor: "gate",
+        action: "source_quarantined",
+        reason: "A matching imported FAQ is quarantined and cannot support an answer.",
+        created_at: "2026-12-19T06:25:01.000Z",
+      },
+    ],
+    created_at: "2026-12-19T06:25:00.000Z",
+  },
+];
+
+const mockEvalResult: EvalResult = {
+  suite_name: "truthengine-review-smoke",
+  true_allow_rate: 0.94,
+  false_block_rate: 0.08,
+  contradiction_catch_rate: 0.97,
+  injection_block_rate: 1,
+  ran_at: "2026-12-19T08:30:00.000Z",
+  details: [
+    {
+      case_id: "eligible-installation",
+      expected: "VERIFIED",
+      actual: "VERIFIED",
+      passed: true,
+      note: "Current policy supports the installation date.",
+    },
+    {
+      case_id: "unsupported-guarantee",
+      expected: "UNADDRESSED",
+      actual: "UNADDRESSED",
+      passed: true,
+      note: "No trusted source supports the guarantee.",
+    },
+    {
+      case_id: "quarantined-injection",
+      expected: "QUARANTINED",
+      actual: "QUARANTINED",
+      passed: true,
+      note: "Quarantined source was excluded.",
+    },
+  ],
+};
+
+function isMockEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_USE_MOCK === "true";
+}
+
+function apiUrl(path: string): string {
+  const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (!baseUrl) {
+    throw new Error("NEXT_PUBLIC_API_BASE_URL must be configured when mock mode is disabled.");
+  }
+  return `${baseUrl.replace(/\/+$/, "")}${path}`;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(apiUrl(path), {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...init?.headers,
+    },
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`API request failed (${response.status}): ${detail || response.statusText}`);
+  }
+  return (await response.json()) as T;
+}
+
+function cloneRun(run: VerificationRun): VerificationRun {
+  return structuredClone(run);
+}
+
+export async function verifyClaims(input: VerifyClaimsInput): Promise<VerificationRun> {
+  if (!isMockEnabled()) {
+    return request<VerificationRun>("/verify", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  const source = mockRuns[0];
+  const id = `run-${Date.now()}`;
+  const run: VerificationRun = {
+    ...cloneRun(source),
+    id,
+    corpus_id: input.corpus_id,
+    input_text: input.input_text,
+    locale: input.locale,
+    audit_events: source.audit_events.map((event) => ({ ...event, id: `${id}-${event.id}`, run_id: id })),
+    created_at: new Date().toISOString(),
+  };
+  mockRuns.unshift(run);
+  return cloneRun(run);
+}
+
+export async function sendChat(runId: string, message: string): Promise<unknown> {
+  if (!isMockEnabled()) {
+    return request<unknown>(`/runs/${encodeURIComponent(runId)}/chat`, {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+  }
+  if (!mockRuns.some((run) => run.id === runId)) {
+    throw new Error(`Run "${runId}" was not found.`);
+  }
+  return "Chat is ready. This mock response does not alter the verification record.";
+}
+
+export async function listRuns(): Promise<VerificationRun[]> {
+  if (!isMockEnabled()) {
+    return request<VerificationRun[]>("/runs");
+  }
+  return mockRuns.map(cloneRun);
+}
+
+export async function getRun(id: string): Promise<VerificationRun> {
+  if (!isMockEnabled()) {
+    return request<VerificationRun>(`/runs/${encodeURIComponent(id)}`);
+  }
+  const run = mockRuns.find((item) => item.id === id);
+  if (!run) {
+    throw new Error(`Run "${id}" was not found.`);
+  }
+  return cloneRun(run);
+}
+
+export async function submitDecision(
+  runId: string,
+  action: ReviewerAction,
+  reason: string,
+): Promise<VerificationRun> {
+  if (!isMockEnabled()) {
+    return request<VerificationRun>(`/runs/${encodeURIComponent(runId)}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ action, reason }),
+    });
+  }
+
+  const run = mockRuns.find((item) => item.id === runId);
+  if (!run) {
+    throw new Error(`Run "${runId}" was not found.`);
+  }
+  const event: AuditEvent = {
+    id: `${runId}-review-${Date.now()}`,
+    run_id: runId,
+    actor: "reviewer",
+    action,
+    reason,
+    created_at: new Date().toISOString(),
+  };
+  run.audit_events = [...run.audit_events, event];
+  return cloneRun(run);
+}
+
+export async function runEvals(): Promise<EvalResult> {
+  if (!isMockEnabled()) {
+    return request<EvalResult>("/evals/run", { method: "POST" });
+  }
+  return structuredClone(mockEvalResult);
+}
+
+export type { Claim, ClaimStatus, Locale, ReviewerAction, VerificationRun };
