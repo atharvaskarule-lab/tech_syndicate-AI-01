@@ -110,11 +110,10 @@ function ClaimCard({ claim }: { claim: Claim }) {
             {claim.evidence_spans.map((span) => (
               <li
                 key={`${claim.id}-${span.doc_id}`}
-                className={`rounded-lg border px-3 py-2.5 ${
-                  span.is_quarantined
+                className={`rounded-lg border px-3 py-2.5 ${span.is_quarantined
                     ? "border-violet-200 bg-violet-50/70"
                     : "border-slate-100 bg-slate-50"
-                }`}
+                  }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium text-slate-700">{span.doc_title}</span>
@@ -228,7 +227,7 @@ export default function ReviewPage() {
     setActionError("");
     setNotice("");
     try {
-      const updated = await submitDecision(selectedRun.id, action, reason);
+      const updated = await submitDecision(selectedRun.id, { action, reason })
       setSelectedRun(updated);
       setRuns((current) => current.map((run) => run.id === updated.id ? updated : run));
       setNotice(`${t("review", "actionSuccess")} ${actionLabels[action]}.`);
@@ -304,11 +303,10 @@ export default function ReviewPage() {
                 type="button"
                 onClick={() => setStatusFilter("ALL")}
                 aria-pressed={statusFilter === "ALL"}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                  statusFilter === "ALL"
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium ${statusFilter === "ALL"
                     ? "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
+                  }`}
               >
                 {t("review", "allStatuses")}
               </button>
@@ -318,11 +316,10 @@ export default function ReviewPage() {
                   type="button"
                   onClick={() => setStatusFilter(statusFilter === status ? "ALL" : status)}
                   aria-pressed={statusFilter === status}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                    statusFilter === status
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${statusFilter === status
                       ? statusStyles[status]
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
+                    }`}
                 >
                   {t("status", status)}
                 </button>
@@ -365,9 +362,8 @@ export default function ReviewPage() {
                       }}
                       tabIndex={0}
                       aria-selected={selectedId === run.id}
-                      className={`cursor-pointer transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none ${
-                        selectedId === run.id ? "bg-slate-50/80" : "bg-white"
-                      }`}
+                      className={`cursor-pointer transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none ${selectedId === run.id ? "bg-slate-50/80" : "bg-white"
+                        }`}
                     >
                       <td className="max-w-[360px] px-5 py-4">
                         <p className="font-mono text-xs font-semibold text-slate-700">{run.id}</p>
@@ -393,113 +389,111 @@ export default function ReviewPage() {
               if (event.target === event.currentTarget && !submitting) closeDetails();
             }}
           >
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("review", "runDetail")}
-            className="h-full w-full max-w-[820px] overflow-y-auto bg-white shadow-2xl"
-          >
-            <div className="border-b border-slate-200 p-5 sm:p-6">
-              {actionError && (
-                <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-                  {t("review", "actionError")} {actionError}
-                </p>
-              )}
-              {notice && (
-                <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                  {notice}
-                </p>
-              )}
-              <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
-                <div className="min-w-0">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <h2 className="text-lg font-semibold text-slate-950">{t("review", "runDetail")}</h2>
-                      <StatusBadge status={selectedRun.overall_status} />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={closeDetails}
-                      disabled={submitting}
-                      aria-label={t("review", "close")}
-                      className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <span aria-hidden="true" className="text-2xl leading-none">×</span>
-                    </button>
-                  </div>
-                  <p className="mt-2 break-all font-mono text-xs text-slate-500">{selectedRun.id}</p>
-                  <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-700">{selectedRun.input_text}</p>
-                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
-                    <span>{t("review", "corpus")}: {selectedRun.corpus_id}</span>
-                    <span>{t("review", "created")}: {formatDate(selectedRun.created_at, locale)}</span>
-                    <span>{t("review", "claims")}: {selectedRun.claims.length}</span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2 xl:max-w-[430px] xl:justify-end">
-                  {actionButtons.map((button) => (
-                    <button
-                      key={button.action}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleDecision(button.action, `${button.label} by reviewer.`)}
-                      className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${button.className}`}
-                    >
-                      {button.label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => setOverrideOpen(true)}
-                    className="rounded-lg border border-violet-200 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-800 transition hover:bg-violet-100 disabled:opacity-50"
-                  >
-                    {t("review", "override")}
-                  </button>
-                </div>
-              </div>
-              <div className={`mt-5 flex gap-3 rounded-xl border p-3.5 ${
-                selectedRun.gate_passed
-                  ? "border-emerald-200 bg-emerald-50/70"
-                  : "border-amber-200 bg-amber-50/70"
-              }`}>
-                <span aria-hidden="true" className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                  selectedRun.gate_passed ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"
-                }`}>{selectedRun.gate_passed ? "✓" : "!"}</span>
-                <div>
-                  <p className={`text-sm font-semibold ${selectedRun.gate_passed ? "text-emerald-900" : "text-amber-900"}`}>
-                    {selectedRun.gate_passed ? t("gate", "passed") : t("gate", "blocked")}
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("review", "runDetail")}
+              className="h-full w-full max-w-[820px] overflow-y-auto bg-white shadow-2xl"
+            >
+              <div className="border-b border-slate-200 p-5 sm:p-6">
+                {actionError && (
+                  <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                    {t("review", "actionError")} {actionError}
                   </p>
-                  <p className={`mt-0.5 text-sm ${selectedRun.gate_passed ? "text-emerald-800" : "text-amber-800"}`}>
-                    {selectedRun.gate_passed ? t("review", "gatePass") : t("review", "gateBlock")}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  {t("review", "amendedResponse")}
-                </h3>
-                <p className="mt-2 text-sm leading-6 text-slate-700">{selectedRun.amended_response}</p>
-              </div>
-            </div>
-
-            <div className="grid gap-0 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.8fr)]">
-              <div className="space-y-3 p-5 sm:p-6">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">{t("review", "claims")}</h3>
-                  <span className="text-xs text-slate-400">{selectedRun.claims.length}</span>
-                </div>
-                {selectedRun.claims.length ? (
-                  selectedRun.claims.map((claim) => <ClaimCard key={claim.id} claim={claim} />)
-                ) : (
-                  <p className="py-3 text-sm text-slate-500">{t("review", "emptyFilter")}</p>
                 )}
+                {notice && (
+                  <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    {notice}
+                  </p>
+                )}
+                <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <h2 className="text-lg font-semibold text-slate-950">{t("review", "runDetail")}</h2>
+                        <StatusBadge status={selectedRun.overall_status} />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={closeDetails}
+                        disabled={submitting}
+                        aria-label={t("review", "close")}
+                        className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <span aria-hidden="true" className="text-2xl leading-none">×</span>
+                      </button>
+                    </div>
+                    <p className="mt-2 break-all font-mono text-xs text-slate-500">{selectedRun.id}</p>
+                    <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-700">{selectedRun.input_text}</p>
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                      <span>{t("review", "corpus")}: {selectedRun.corpus_id}</span>
+                      <span>{t("review", "created")}: {formatDate(selectedRun.created_at, locale)}</span>
+                      <span>{t("review", "claims")}: {selectedRun.claims.length}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 xl:max-w-[430px] xl:justify-end">
+                    {actionButtons.map((button) => (
+                      <button
+                        key={button.action}
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleDecision(button.action, `${button.label} by reviewer.`)}
+                        className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${button.className}`}
+                      >
+                        {button.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setOverrideOpen(true)}
+                      className="rounded-lg border border-violet-200 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-800 transition hover:bg-violet-100 disabled:opacity-50"
+                    >
+                      {t("review", "override")}
+                    </button>
+                  </div>
+                </div>
+                <div className={`mt-5 flex gap-3 rounded-xl border p-3.5 ${selectedRun.gate_passed
+                    ? "border-emerald-200 bg-emerald-50/70"
+                    : "border-amber-200 bg-amber-50/70"
+                  }`}>
+                  <span aria-hidden="true" className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${selectedRun.gate_passed ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"
+                    }`}>{selectedRun.gate_passed ? "✓" : "!"}</span>
+                  <div>
+                    <p className={`text-sm font-semibold ${selectedRun.gate_passed ? "text-emerald-900" : "text-amber-900"}`}>
+                      {selectedRun.gate_passed ? t("gate", "passed") : t("gate", "blocked")}
+                    </p>
+                    <p className={`mt-0.5 text-sm ${selectedRun.gate_passed ? "text-emerald-800" : "text-amber-800"}`}>
+                      {selectedRun.gate_passed ? t("review", "gatePass") : t("review", "gateBlock")}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {t("review", "amendedResponse")}
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-700">{selectedRun.amended_response}</p>
+                </div>
               </div>
-              <aside className="border-t border-slate-200 bg-slate-50/60 p-5 sm:p-6 xl:border-l xl:border-t-0">
-                <h3 className="mb-5 text-sm font-semibold text-slate-900">{t("review", "audit")}</h3>
-                <AuditTimeline events={selectedRun.audit_events} />
-              </aside>
-            </div>
-          </aside>
+
+              <div className="grid gap-0 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.8fr)]">
+                <div className="space-y-3 p-5 sm:p-6">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">{t("review", "claims")}</h3>
+                    <span className="text-xs text-slate-400">{selectedRun.claims.length}</span>
+                  </div>
+                  {selectedRun.claims.length ? (
+                    selectedRun.claims.map((claim) => <ClaimCard key={claim.id} claim={claim} />)
+                  ) : (
+                    <p className="py-3 text-sm text-slate-500">{t("review", "emptyFilter")}</p>
+                  )}
+                </div>
+                <aside className="border-t border-slate-200 bg-slate-50/60 p-5 sm:p-6 xl:border-l xl:border-t-0">
+                  <h3 className="mb-5 text-sm font-semibold text-slate-900">{t("review", "audit")}</h3>
+                  <AuditTimeline events={selectedRun.audit_events} />
+                </aside>
+              </div>
+            </aside>
           </div>
         )}
       </div>
