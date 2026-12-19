@@ -1,4 +1,4 @@
-@"
+
 export type Locale = "en" | "hi" | "mr";
 
 export type ClaimStatus =
