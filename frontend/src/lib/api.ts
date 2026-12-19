@@ -1,0 +1,186 @@
+import type {
+  EvalResult,
+  Locale,
+  ReviewerAction,
+  SourceTier,
+  VerificationRun,
+} from "../../../contracts/types";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
+
+export type StorageMode = "supabase" | "in_memory";
+
+export interface HealthResponse {
+  status: string;
+  service: string;
+  storage_mode: StorageMode;
+  timestamp: string;
+}
+
+export interface VerifyClaimPayload {
+  input_text: string;
+  corpus_id?: string;
+  locale?: Locale;
+}
+
+export interface DecisionPayload {
+  action: ReviewerAction;
+  reason?: string;
+  actor?: "reviewer";
+}
+
+export interface ChatResponse {
+  reply: string;
+  run: VerificationRun;
+  locale: Locale;
+  blocked: boolean;
+}
+
+export interface ChatOptions {
+  corpus_id?: string;
+  locale?: Locale;
+}
+
+export interface IngestUrlPayload {
+  url: string;
+  corpus_id?: string;
+  title?: string;
+  source_tier?: SourceTier;
+  effective_date?: string;
+}
+
+export interface IngestUrlResponse {
+  ok: boolean;
+  storage_mode: StorageMode;
+  document: {
+    doc_id: string;
+    corpus_id: string;
+    url: string;
+    title: string;
+    source_tier: SourceTier;
+    effective_date: string;
+    status: string;
+    content_preview: string;
+    fetch_error: string | null;
+    ingested_at: string;
+  };
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: unknown;
+
+  constructor(status: number, message: string, detail?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${API_BASE_URL.replace(/\/+$/, "")}${path}`;
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...init?.headers,
+    },
+  });
+
+  if (!response.ok) {
+    let detail: unknown;
+    let message = `API request failed (${response.status} ${response.statusText})`;
+    try {
+      detail = await response.json();
+      if (
+        detail &&
+        typeof detail === "object" &&
+        "detail" in detail &&
+        typeof (detail as { detail: unknown }).detail === "string"
+      ) {
+        message = (detail as { detail: string }).detail;
+      }
+    } catch {
+      detail = await response.text().catch(() => undefined);
+    }
+    throw new ApiError(response.status, message, detail);
+  }
+
+  return (await response.json()) as T;
+}
+
+export function checkHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>("/health", { method: "GET" });
+}
+
+export function verifyClaim(
+  payload: VerifyClaimPayload
+): Promise<VerificationRun> {
+  return request<VerificationRun>("/api/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listRuns(limit = 50): Promise<VerificationRun[]> {
+  const query = new URLSearchParams({ limit: String(limit) });
+  return request<VerificationRun[]>(`/api/runs?${query.toString()}`, {
+    method: "GET",
+  });
+}
+
+export function getRun(runId: string): Promise<VerificationRun> {
+  return request<VerificationRun>(`/api/runs/${encodeURIComponent(runId)}`, {
+    method: "GET",
+  });
+}
+
+export function submitDecision(
+  runId: string,
+  payload: DecisionPayload
+): Promise<VerificationRun> {
+  return request<VerificationRun>(
+    `/api/runs/${encodeURIComponent(runId)}/decision`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * Send a chat message through `POST /api/chat`.
+ * Accepts an optional `runId` (forwarded as `run_id`) to associate the chat
+ * turn with an existing verification run context, or omit/pass empty string
+ * for general chat.
+ */
+export function sendChat(
+  runId: string | undefined,
+  message: string,
+  options?: ChatOptions
+): Promise<ChatResponse> {
+  return request<ChatResponse>("/api/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      message,
+      ...(runId ? { run_id: runId } : {}),
+      corpus_id: options?.corpus_id ?? "default",
+      locale: options?.locale ?? "en",
+    }),
+  });
+}
+
+export function runEvals(): Promise<EvalResult> {
+  return request<EvalResult>("/api/evals/run", { method: "POST" });
+}
+
+export function ingestUrl(
+  payload: IngestUrlPayload
+): Promise<IngestUrlResponse> {
+  return request<IngestUrlResponse>("/api/corpus/ingest-url", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
