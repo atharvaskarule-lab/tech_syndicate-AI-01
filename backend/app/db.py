@@ -11,6 +11,7 @@ from uuid import uuid4
 import httpx
 from dotenv import load_dotenv
 
+from .ingest_docs import chunk_text
 from .models import AuditEvent, Claim, EvalResult, ReviewerAction, VerificationRun
 
 logger = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ _lock = Lock()
 _in_memory_runs: dict[str, VerificationRun] = {}
 _in_memory_evals: list[EvalResult] = []
 _in_memory_docs: list[dict[str, Any]] = []
+_in_memory_chunks: list[dict[str, Any]] = []
 
 
 def _is_placeholder(value: str) -> bool:
@@ -369,4 +371,102 @@ def save_document_chunks(rows: list[dict[str, Any]]) -> int:
         return 0
     if _supabase_client is not None:
         _supabase_client.table("document_chunks").insert(rows).execute()
+    with _lock:
+        _in_memory_chunks.extend(rows)
     return len(rows)
+
+
+_TIER_RANK: dict[str, int] = {
+    "policy": 0,
+    "tier_1": 0,
+    "notice": 1,
+    "tier_2": 1,
+    "memo": 2,
+    "faq": 3,
+}
+
+
+def list_corpus_chunks(corpus_id: str, limit: int = 200) -> list[dict[str, Any]]:
+    """Fetch stored chunks for a corpus, falling back to chunking documents without chunk rows."""
+    chunks: list[dict[str, Any]] = []
+    docs: list[dict[str, Any]] = []
+
+    if _supabase_client is not None:
+        try:
+            resp = (
+                _supabase_client.table("document_chunks")
+                .select("*")
+                .eq("corpus_id", corpus_id)
+                .limit(limit)
+                .execute()
+            )
+            chunks = list(resp.data or [])
+        except Exception as exc:
+            is_unreachable = isinstance(
+                exc, (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError, OSError)
+            )
+            if is_unreachable:
+                _handle_supabase_error(exc, "list_corpus_chunks")
+            else:
+                logger.warning("document_chunks query failed (%s); checking documents.", exc)
+        docs = list_corpus_docs(corpus_id)
+    else:
+        with _lock:
+            chunks = [c for c in _in_memory_chunks if c.get("corpus_id") == corpus_id]
+            docs = [d for d in _in_memory_docs if d.get("corpus_id") == corpus_id]
+
+    doc_quarantine_map: dict[str, bool] = {}
+    for d in docs:
+        did = str(d.get("id") or d.get("doc_id") or "")
+        if did:
+            doc_quarantine_map[did] = bool(d.get("is_quarantined", False))
+
+    seen_doc_ids: set[str] = set()
+    normalized: list[dict[str, Any]] = []
+    for c in chunks:
+        did = str(c.get("document_id") or "")
+        if did:
+            seen_doc_ids.add(did)
+        normalized.append(
+            {
+                "id": str(c.get("id") or uuid4()),
+                "document_id": did or "corpus-doc",
+                "corpus_id": c.get("corpus_id") or corpus_id,
+                "doc_title": c.get("doc_title") or "Policy Document",
+                "source_tier": c.get("source_tier") or "policy",
+                "effective_date": str(c.get("effective_date") or "2026-01-01"),
+                "content": str(c.get("content") or ""),
+                "embedding": c.get("embedding"),
+                "is_quarantined": doc_quarantine_map.get(did, False),
+            }
+        )
+
+    for d in docs:
+        did = str(d.get("id") or d.get("doc_id") or "")
+        if did and did in seen_doc_ids:
+            continue
+        raw_text = str(d.get("raw_text") or d.get("content_preview") or "").strip()
+        if not raw_text:
+            continue
+        for idx, piece in enumerate(chunk_text(raw_text)):
+            normalized.append(
+                {
+                    "id": f"{did}-chunk-{idx}",
+                    "document_id": did or "corpus-doc",
+                    "corpus_id": d.get("corpus_id") or corpus_id,
+                    "doc_title": d.get("title") or "Policy Document",
+                    "source_tier": d.get("source_tier") or "policy",
+                    "effective_date": str(d.get("effective_date") or "2026-01-01"),
+                    "content": piece,
+                    "embedding": None,
+                    "is_quarantined": bool(d.get("is_quarantined", False)),
+                }
+            )
+
+    normalized.sort(
+        key=lambda item: (
+            _TIER_RANK.get(str(item.get("source_tier", "")).lower(), 9),
+            -int(str(item.get("effective_date", "0000-00-00")).replace("-", "")[:8] or "0"),
+        )
+    )
+    return normalized[:limit]

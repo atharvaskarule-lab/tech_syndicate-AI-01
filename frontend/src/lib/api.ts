@@ -6,8 +6,9 @@ import type {
   VerificationRun,
 } from "../../../contracts/types";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8001"
+).replace(/\/+$/, "");
 
 export type StorageMode = "supabase" | "in_memory";
 
@@ -87,34 +88,55 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${API_BASE_URL.replace(/\/+$/, "")}${path}`;
+  const url = `${API_BASE_URL}${path}`;
   const isFormData =
     typeof FormData !== "undefined" && init?.body instanceof FormData;
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      ...(isFormData ? {} : { "Content-Type": "application/json" }),
-      ...init?.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
+        ...init?.headers,
+      },
+    });
+  } catch (err) {
+    const reason = err instanceof Error && err.message ? err.message : "Network error";
+    throw new Error(`Unable to reach backend at ${url}: ${reason}`);
+  }
 
   if (!response.ok) {
     let detail: unknown;
-    let message = `API request failed (${response.status} ${response.statusText})`;
+    let detailMessage = response.statusText || "Request failed";
     try {
-      detail = await response.json();
-      if (
-        detail &&
-        typeof detail === "object" &&
-        "detail" in detail &&
-        typeof (detail as { detail: unknown }).detail === "string"
-      ) {
-        message = (detail as { detail: string }).detail;
+      const rawText = await response.text();
+      if (rawText) {
+        try {
+          detail = JSON.parse(rawText);
+          if (
+            detail &&
+            typeof detail === "object" &&
+            "detail" in detail &&
+            typeof (detail as { detail: unknown }).detail === "string" &&
+            (detail as { detail: string }).detail.trim()
+          ) {
+            detailMessage = (detail as { detail: string }).detail.trim();
+          } else {
+            detailMessage = rawText.trim();
+          }
+        } catch {
+          detail = rawText;
+          detailMessage = rawText.trim();
+        }
       }
     } catch {
-      detail = await response.text().catch(() => undefined);
+      // Keep statusText fallback when body cannot be read
     }
-    throw new ApiError(response.status, message, detail);
+    throw new ApiError(
+      response.status,
+      `HTTP ${response.status}: ${detailMessage}`,
+      detail
+    );
   }
 
   return (await response.json()) as T;
