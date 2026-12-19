@@ -31,11 +31,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { mode, setMode } = useTheme();
 
   return (
-    <div className="min-h-screen bg-[#f7f8fa] text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+    <div className="te-shell min-h-screen text-slate-900">
+      <header className="te-header sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 sm:px-6 lg:px-10">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="TruthEngine home">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
+          <Link href="/" className="group flex items-center gap-2.5" aria-label="TruthEngine home">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white shadow-xs ring-1 ring-slate-900/10 transition-transform duration-150 group-hover:scale-[1.03]">
               T
             </span>
             <span className="text-[15px] font-semibold tracking-tight">TruthEngine</span>

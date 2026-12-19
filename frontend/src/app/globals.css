@@ -2,7 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f7f8fa;
+  --background: #f8fafc;
   --foreground: #0f172a;
 }
 
@@ -17,30 +17,99 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* ===========================
+   Theme-Aware Layered Backdrops
+   =========================== */
+.te-shell {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(60rem 36rem at 8% -6%, rgba(99, 102, 241, 0.08), transparent 60%),
+    radial-gradient(52rem 32rem at 92% 4%, rgba(6, 182, 212, 0.07), transparent 60%),
+    radial-gradient(rgba(15, 23, 42, 0.065) 1px, transparent 1px);
+  background-size: auto, auto, 24px 24px;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.te-header {
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+/* Subtle elevated hierarchy on Light cards */
+.rounded-2xl.border.bg-white {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 26px -14px rgba(15, 23, 42, 0.09);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+/* Restrained interactive transitions */
+button,
+a {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 /* ===========================
    Dark Theme Overrides
    =========================== */
 [data-theme="dark"] {
-  --background: #0b1120;
+  --background: #020617;
   --foreground: #f1f5f9;
 }
 
-[data-theme="dark"] .bg-\[\#f7f8fa\] {
-  background-color: #0b1120 !important;
+[data-theme="dark"] .te-shell {
+  background-color: #020617;
+  background-image:
+    radial-gradient(64rem 38rem at 10% -8%, rgba(59, 130, 246, 0.14), transparent 60%),
+    radial-gradient(54rem 34rem at 90% 2%, rgba(99, 102, 241, 0.12), transparent 60%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
   color: #f1f5f9 !important;
 }
 
+[data-theme="dark"] .te-header {
+  background-color: rgba(9, 13, 22, 0.82) !important;
+  backdrop-filter: blur(12px);
+  border-color: rgba(51, 65, 85, 0.7) !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
 [data-theme="dark"] .bg-white,
-[data-theme="dark"] .bg-white\/95 {
-  background-color: #111827 !important;
+[data-theme="dark"] .bg-white\/95,
+[data-theme="dark"] .bg-white\/80 {
+  background-color: rgba(15, 23, 42, 0.88) !important;
+  backdrop-filter: blur(10px);
+}
+
+[data-theme="dark"] .rounded-2xl.border.bg-white {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 14px 32px -14px rgba(0, 0, 0, 0.7);
 }
 
 [data-theme="dark"] .bg-slate-50,
 [data-theme="dark"] .bg-slate-50\/70,
 [data-theme="dark"] .bg-slate-50\/80 {
-  background-color: #172033 !important;
+  background-color: rgba(23, 32, 51, 0.85) !important;
 }
 
 [data-theme="dark"] .bg-slate-100 {
@@ -81,23 +150,23 @@ body {
 }
 
 [data-theme="dark"] .border-slate-100 {
-  border-color: #1e293b !important;
+  border-color: rgba(30, 41, 59, 0.9) !important;
 }
 
 [data-theme="dark"] .border-slate-200,
 [data-theme="dark"] .border-slate-200\/80,
 [data-theme="dark"] .border-slate-300 {
-  border-color: #334155 !important;
+  border-color: rgba(51, 65, 85, 0.85) !important;
 }
 
 [data-theme="dark"] .divide-slate-100 > :not(:last-child) {
-  border-color: #1e293b !important;
+  border-color: rgba(30, 41, 59, 0.9) !important;
 }
 
 [data-theme="dark"] input,
 [data-theme="dark"] textarea,
 [data-theme="dark"] select {
-  background-color: #0f172a !important;
+  background-color: #090d16 !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
 }
@@ -109,7 +178,7 @@ body {
 
 /* Semantic Status Badges & Banners (Dark) */
 [data-theme="dark"] .bg-emerald-50 {
-  background-color: #062e24 !important;
+  background-color: rgba(6, 46, 36, 0.9) !important;
 }
 [data-theme="dark"] .border-emerald-200,
 [data-theme="dark"] .border-emerald-300 {
@@ -123,7 +192,7 @@ body {
 }
 
 [data-theme="dark"] .bg-amber-50 {
-  background-color: #332206 !important;
+  background-color: rgba(51, 34, 6, 0.9) !important;
 }
 [data-theme="dark"] .border-amber-200 {
   border-color: #d97706 !important;
@@ -136,9 +205,9 @@ body {
 
 [data-theme="dark"] .bg-rose-50,
 [data-theme="dark"] .from-rose-50 {
-  background-color: #380d17 !important;
-  --tw-gradient-from: #380d17 !important;
-  --tw-gradient-to: #331e09 !important;
+  background-color: rgba(56, 13, 23, 0.92) !important;
+  --tw-gradient-from: rgba(56, 13, 23, 0.92) !important;
+  --tw-gradient-to: rgba(51, 30, 9, 0.92) !important;
 }
 [data-theme="dark"] .bg-rose-100 {
   background-color: #4c1120 !important;
@@ -154,7 +223,7 @@ body {
 }
 
 [data-theme="dark"] .bg-orange-50 {
-  background-color: #361907 !important;
+  background-color: rgba(54, 25, 7, 0.9) !important;
 }
 [data-theme="dark"] .border-orange-200 {
   border-color: #ea580c !important;
@@ -166,7 +235,7 @@ body {
 [data-theme="dark"] .bg-violet-50,
 [data-theme="dark"] .bg-violet-50\/70,
 [data-theme="dark"] .bg-violet-100\/90 {
-  background-color: #251342 !important;
+  background-color: rgba(37, 19, 66, 0.92) !important;
 }
 [data-theme="dark"] .border-violet-200,
 [data-theme="dark"] .border-violet-300 {
@@ -184,25 +253,36 @@ body {
 }
 
 /* ===========================
-   High-Contrast Theme Overrides
+   High-Contrast Theme Overrides (Solid, Zero Blur/Patterns)
    =========================== */
 [data-theme="contrast"] {
   --background: #000000;
   --foreground: #ffffff;
 }
 
-[data-theme="contrast"] .bg-\[\#f7f8fa\] {
+[data-theme="contrast"] .te-shell {
   background-color: #000000 !important;
+  background-image: none !important;
   color: #ffffff !important;
+}
+
+[data-theme="contrast"] .te-header {
+  background-color: #000000 !important;
+  backdrop-filter: none !important;
+  border-bottom: 2px solid #ffffff !important;
+  box-shadow: none !important;
 }
 
 [data-theme="contrast"] .bg-white,
 [data-theme="contrast"] .bg-white\/95,
+[data-theme="contrast"] .bg-white\/80,
 [data-theme="contrast"] .bg-slate-50,
 [data-theme="contrast"] .bg-slate-50\/70,
 [data-theme="contrast"] .bg-slate-50\/80,
 [data-theme="contrast"] .bg-slate-100 {
-  background-color: #0a0a0a !important;
+  background-color: #000000 !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
 }
 
 [data-theme="contrast"] .bg-slate-900 {
