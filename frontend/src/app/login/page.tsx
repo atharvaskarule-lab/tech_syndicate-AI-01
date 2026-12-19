@@ -13,6 +13,15 @@ import {
 
 type AuthMode = "signin" | "signup";
 
+function getSafeNextPath(): string {
+  if (typeof window === "undefined") return "/";
+  const raw = new URLSearchParams(window.location.search).get("next");
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/";
+  }
+  return raw;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { t } = useLocale();
@@ -36,12 +45,17 @@ export default function LoginPage() {
     if (!supabase) return;
 
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      if (data.session?.user?.email) {
-        setSignedInEmail(data.session.user.email);
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        if (data.session?.user?.email) {
+          setSignedInEmail(data.session.user.email);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors on initial session check; Guest Reviewer remains available.
+      });
 
     const {
       data: { subscription },
@@ -94,7 +108,7 @@ export default function LoginPage() {
         }
         if (data.session) {
           setDemoSessionActive(false);
-          router.push("/");
+          router.push(getSafeNextPath());
           router.refresh();
         }
       } else {
@@ -112,7 +126,7 @@ export default function LoginPage() {
         }
         if (data.session) {
           setDemoSessionActive(false);
-          router.push("/");
+          router.push(getSafeNextPath());
           router.refresh();
         } else {
           // Email confirmation is required by Supabase project settings (session is null).
@@ -193,7 +207,7 @@ export default function LoginPage() {
 
   const handleContinueAsGuest = () => {
     setDemoSessionActive(true);
-    router.push("/");
+    router.push(getSafeNextPath());
   };
 
   return (

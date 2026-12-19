@@ -33,7 +33,17 @@ const themeOptions: { mode: ThemeMode; shortLabel: string; label: string }[] = [
   { mode: "contrast", shortLabel: "HC", label: "High-contrast theme" },
 ];
 
-const requireAuth = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
+const requireAuth = process.env.NEXT_PUBLIC_REQUIRE_AUTH !== "false";
+
+function isGatedPath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/review" ||
+    pathname.startsWith("/review/") ||
+    pathname === "/evals" ||
+    pathname.startsWith("/evals/")
+  );
+}
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -110,12 +120,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const gatedRoute = requireAuth && isGatedPath(pathname);
+  const isAuthenticated = Boolean(userEmail || demoActive);
+
   useEffect(() => {
-    if (!requireAuth || !authHydrated) return;
-    if (!userEmail && !demoActive && pathname !== "/login") {
-      router.replace("/login");
+    if (!gatedRoute || !authHydrated) return;
+    if (!isAuthenticated) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
-  }, [authHydrated, demoActive, pathname, router, userEmail]);
+  }, [authHydrated, gatedRoute, isAuthenticated, pathname, router]);
 
   const handleSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
@@ -129,7 +142,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setDemoSessionActive(false);
     setUserEmail(null);
     setDemoActive(false);
-    if (requireAuth && pathname !== "/login") {
+    if (pathname !== "/login") {
       router.replace("/login");
     }
   };
@@ -263,7 +276,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
-        {requireAuth && !authHydrated && pathname !== "/login" ? null : children}
+        {gatedRoute && (!authHydrated || !isAuthenticated) ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mx-auto flex min-h-[45vh] max-w-md flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 text-center"
+          >
+            <div className="size-7 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
+            <p className="mt-4 text-sm font-medium text-slate-600">
+              {t("auth", "checkingSession")}
+            </p>
+          </div>
+        ) : (
+          children
+        )}
       </main>
     </div>
   );

@@ -41,6 +41,7 @@ const messages = {
       signedInAs: "Signed in as",
       goToInspector: "Go to Claim Inspector",
       authLockedNotice: "Authentication is required in this environment. Sign in or continue as Guest Reviewer.",
+      checkingSession: "Checking session…",
     },
     sources: {
       addButton: "Add Evidence Source",
@@ -280,6 +281,7 @@ const messages = {
       signedInAs: "इस रूप में साइन इन:",
       goToInspector: "दावा निरीक्षक पर जाएँ",
       authLockedNotice: "इस वातावरण में प्रमाणीकरण आवश्यक है। साइन इन करें या अतिथि समीक्षक के रूप में जारी रखें।",
+      checkingSession: "सत्र जाँचा जा रहा है…",
     },
     sources: {
       addButton: "साक्ष्य स्रोत जोड़ें",
@@ -519,6 +521,7 @@ const messages = {
       signedInAs: "म्हणून साइन इन केले:",
       goToInspector: "दावा निरीक्षकवर जा",
       authLockedNotice: "या वातावरणात प्रमाणीकरण आवश्यक आहे. साइन इन करा किंवा अतिथी पुनरावलोकक म्हणून पुढे जा.",
+      checkingSession: "सत्र तपासत आहे…",
     },
     sources: {
       addButton: "पुरावा स्रोत जोडा",
