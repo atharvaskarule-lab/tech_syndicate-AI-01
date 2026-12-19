@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
 import type { Locale } from "@/lib/types";
 import { useLocale } from "@/lib/i18n";
 
@@ -17,9 +18,17 @@ const localeOptions: { locale: Locale; label: string }[] = [
   { locale: "mr", label: "मर" },
 ];
 
+const themeOptions: { mode: ThemeMode; shortLabel: string; label: string }[] = [
+  { mode: "light", shortLabel: "Light", label: "Light theme" },
+  { mode: "dark", shortLabel: "Dark", label: "Dark theme" },
+  { mode: "system", shortLabel: "Auto", label: "System theme" },
+  { mode: "contrast", shortLabel: "HC", label: "High-contrast theme" },
+];
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { locale, setLocale, t } = useLocale();
+  const { mode, setMode } = useTheme();
 
   return (
     <div className="min-h-screen bg-[#f7f8fa] text-slate-900">
@@ -53,25 +62,51 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1">
-            {localeOptions.map((option, index) => (
-              <span key={option.locale} className="flex items-center">
-                {index > 0 && <span className="px-0.5 text-xs text-slate-300">|</span>}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Theme mode"
+              className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1"
+            >
+              {themeOptions.map((option) => (
                 <button
+                  key={option.mode}
                   type="button"
-                  onClick={() => setLocale(option.locale)}
-                  aria-pressed={locale === option.locale}
-                  aria-label={`Switch language to ${option.locale}`}
-                  className={`rounded px-1.5 py-1 text-xs font-semibold transition ${
-                    locale === option.locale
+                  onClick={() => setMode(option.mode)}
+                  aria-pressed={mode === option.mode}
+                  aria-label={option.label}
+                  title={option.label}
+                  className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                    mode === option.mode
                       ? "bg-slate-900 text-white"
                       : "text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  {option.label}
+                  {option.shortLabel}
                 </button>
-              </span>
-            ))}
+              ))}
+            </div>
+
+            <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1">
+              {localeOptions.map((option, index) => (
+                <span key={option.locale} className="flex items-center">
+                  {index > 0 && <span className="px-0.5 text-xs text-slate-300">|</span>}
+                  <button
+                    type="button"
+                    onClick={() => setLocale(option.locale)}
+                    aria-pressed={locale === option.locale}
+                    aria-label={`Switch language to ${option.locale}`}
+                    className={`rounded px-1.5 py-1 text-xs font-semibold transition ${
+                      locale === option.locale
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </header>

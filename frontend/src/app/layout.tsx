@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import AppShell from "@/components/AppShell";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import { LocaleProvider } from "@/lib/i18n";
 import "./globals.css";
 
@@ -19,16 +20,40 @@ export const metadata: Metadata = {
   description: "Evidence-led verification and human review.",
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var mode = localStorage.getItem('truthengine_theme_mode_v1') || 'light';
+    var resolved = mode === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : mode;
+    if (resolved !== 'light' && resolved !== 'dark' && resolved !== 'contrast') {
+      resolved = 'light';
+    }
+    var root = document.documentElement;
+    root.setAttribute('data-theme', resolved);
+    root.classList.toggle('dark', resolved === 'dark' || resolved === 'contrast');
+    root.style.colorScheme = resolved === 'light' ? 'light' : 'dark';
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-full flex flex-col">
-        <LocaleProvider>
-          <AppShell>{children}</AppShell>
-        </LocaleProvider>
+        <ThemeProvider>
+          <LocaleProvider>
+            <AppShell>{children}</AppShell>
+          </LocaleProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
