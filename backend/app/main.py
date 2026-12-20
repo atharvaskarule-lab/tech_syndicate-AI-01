@@ -17,7 +17,7 @@ load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env", overrid
 from . import db
 from .gate import run_verification_gate
 from .ingest_docs import chunk_text, extract_text_from_upload
-from .ocr import extract_text_via_ocr
+from .ocr import extract_text_via_ocr, get_ocr_health
 from .olostep_pool import olostep_pool
 from .models import (
     ChatRequest,
@@ -261,6 +261,11 @@ def ingest_url(payload: IngestUrlRequest) -> dict[str, Any]:
         "characters": len(markdown),
         "document": saved,
     }
+
+
+@app.get("/api/ocr/health")
+def ocr_health() -> dict[str, Any]:
+    return get_ocr_health()
 
 
 @app.post("/api/ocr/extract")

@@ -17,6 +17,7 @@ logger = logging.getLogger("truthengine.ocr")
 ALLOWED_OCR_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".pdf"}
 ALLOWED_OCR_LANGUAGES = {"eng", "hin", "mar"}
 MAX_OCR_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+_OCR_SPACE_LANG_MAP = {"eng": "eng", "hin": "hin", "mar": "mar"}
 
 
 def _windows_tesseract_candidates() -> list[Path]:
@@ -62,6 +63,42 @@ def _configure_tesseract_cmd(pytesseract_mod: Any) -> str | None:
     return None
 
 
+def get_ocr_health() -> dict[str, Any]:
+    provider = os.getenv("OCR_FALLBACK_PROVIDER", "").strip().lower()
+    ocr_space_key = os.getenv("OCR_SPACE_API_KEY", "").strip()
+    generic_url = os.getenv("OCR_FALLBACK_URL", "").strip()
+
+    cloud_provider: str | None = None
+    if ocr_space_key and provider in ("", "ocrspace", "ocr.space"):
+        cloud_provider = "ocrspace"
+    elif generic_url and provider in ("", "http", "custom"):
+        cloud_provider = "http"
+
+    tesseract_cmd: str | None = None
+    available_langs: list[str] = []
+    try:
+        import pytesseract
+
+        tesseract_cmd = _configure_tesseract_cmd(pytesseract)
+        if tesseract_cmd:
+            try:
+                available_langs = sorted(
+                    str(item) for item in pytesseract.get_languages(config="") if item
+                )
+            except Exception:
+                available_langs = []
+    except ImportError:
+        tesseract_cmd = None
+
+    return {
+        "tesseract_found": bool(tesseract_cmd),
+        "tesseract_cmd": tesseract_cmd,
+        "available_langs": available_langs,
+        "cloud_fallback_configured": cloud_provider is not None,
+        "cloud_fallback_provider": cloud_provider,
+    }
+
+
 def _extract_via_cloud_fallback(
     filename: str,
     raw_bytes: bytes,
@@ -73,13 +110,14 @@ def _extract_via_cloud_fallback(
     generic_key = os.getenv("OCR_FALLBACK_API_KEY", "").strip()
 
     if ocr_space_key and provider in ("", "ocrspace", "ocr.space"):
+        ocr_space_lang = _OCR_SPACE_LANG_MAP.get(lang, "eng")
         try:
             with httpx.Client(timeout=30.0) as client:
                 response = client.post(
                     "https://api.ocr.space/parse/image",
                     headers={"apikey": ocr_space_key},
                     data={
-                        "language": lang,
+                        "language": ocr_space_lang,
                         "isOverlayRequired": "false",
                         "OCREngine": "2",
                     },
@@ -171,6 +209,42 @@ def _extract_via_cloud_fallback(
         }
 
     return None
+
+
+def get_ocr_health() -> dict[str, Any]:
+    provider = os.getenv("OCR_FALLBACK_PROVIDER", "").strip().lower()
+    ocr_space_key = os.getenv("OCR_SPACE_API_KEY", "").strip()
+    generic_url = os.getenv("OCR_FALLBACK_URL", "").strip()
+
+    cloud_provider: str | None = None
+    if ocr_space_key and provider in ("", "ocrspace", "ocr.space"):
+        cloud_provider = "ocrspace"
+    elif generic_url and provider in ("", "http", "custom"):
+        cloud_provider = "http"
+
+    tesseract_cmd: str | None = None
+    available_langs: list[str] = []
+    try:
+        import pytesseract
+
+        tesseract_cmd = _configure_tesseract_cmd(pytesseract)
+        if tesseract_cmd:
+            try:
+                available_langs = sorted(
+                    str(item) for item in pytesseract.get_languages(config="") if item
+                )
+            except Exception:
+                available_langs = []
+    except ImportError:
+        tesseract_cmd = None
+
+    return {
+        "tesseract_found": bool(tesseract_cmd),
+        "tesseract_cmd": tesseract_cmd,
+        "available_langs": available_langs,
+        "cloud_fallback_configured": cloud_provider is not None,
+        "cloud_fallback_provider": cloud_provider,
+    }
 
 
 def _ocr_pil_image(img: Any, lang: str, pytesseract_mod: Any) -> tuple[str, float | None]:
