@@ -1,17 +1,176 @@
 from __future__ import annotations
 
 import io
+import logging
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import HTTPException
 from pypdf import PdfReader
+
+logger = logging.getLogger("truthengine.ocr")
 
 ALLOWED_OCR_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".pdf"}
 ALLOWED_OCR_LANGUAGES = {"eng", "hin", "mar"}
 MAX_OCR_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+def _windows_tesseract_candidates() -> list[Path]:
+    candidates = [
+        Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+        Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+    ]
+    local_app_data = os.getenv("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        candidates.append(
+            Path(local_app_data) / "Programs" / "Tesseract-OCR" / "tesseract.exe"
+        )
+    return candidates
+
+
+def _configure_tesseract_cmd(pytesseract_mod: Any) -> str | None:
+    env_cmd = os.getenv("TESSERACT_CMD", "").strip()
+    if env_cmd:
+        resolved = shutil.which(env_cmd) or (env_cmd if Path(env_cmd).is_file() else None)
+        if resolved:
+            pytesseract_mod.pytesseract.tesseract_cmd = resolved
+            logger.info("Configured Tesseract binary from TESSERACT_CMD: %s", resolved)
+            return resolved
+
+    current_cmd = getattr(pytesseract_mod.pytesseract, "tesseract_cmd", "") or ""
+    if current_cmd:
+        if Path(current_cmd).is_file() or shutil.which(current_cmd):
+            return current_cmd
+
+    path_cmd = shutil.which("tesseract")
+    if path_cmd:
+        pytesseract_mod.pytesseract.tesseract_cmd = path_cmd
+        return path_cmd
+
+    if os.name == "nt":
+        for candidate in _windows_tesseract_candidates():
+            if candidate.is_file():
+                resolved = str(candidate)
+                pytesseract_mod.pytesseract.tesseract_cmd = resolved
+                logger.info("Discovered Windows Tesseract binary: %s", resolved)
+                return resolved
+
+    return None
+
+
+def _extract_via_cloud_fallback(
+    filename: str,
+    raw_bytes: bytes,
+    lang: str,
+) -> dict[str, Any] | None:
+    provider = os.getenv("OCR_FALLBACK_PROVIDER", "").strip().lower()
+    ocr_space_key = os.getenv("OCR_SPACE_API_KEY", "").strip()
+    generic_url = os.getenv("OCR_FALLBACK_URL", "").strip()
+    generic_key = os.getenv("OCR_FALLBACK_API_KEY", "").strip()
+
+    if ocr_space_key and provider in ("", "ocrspace", "ocr.space"):
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    "https://api.ocr.space/parse/image",
+                    headers={"apikey": ocr_space_key},
+                    data={
+                        "language": lang,
+                        "isOverlayRequired": "false",
+                        "OCREngine": "2",
+                    },
+                    files={"file": (filename, raw_bytes)},
+                )
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Cloud OCR fallback service is unreachable.",
+            ) from exc
+
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Cloud OCR fallback returned HTTP {response.status_code}.",
+            )
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Cloud OCR fallback returned an invalid response.",
+            ) from exc
+
+        if payload.get("IsErroredOnProcessing"):
+            raise HTTPException(
+                status_code=502,
+                detail="Cloud OCR fallback failed to process the uploaded file.",
+            )
+
+        parsed_results = payload.get("ParsedResults") or []
+        extracted = "\n".join(
+            str(item.get("ParsedText") or "").strip()
+            for item in parsed_results
+            if isinstance(item, dict)
+        ).strip()
+        return {
+            "extracted_text": extracted,
+            "char_count": len(extracted),
+            "language": lang,
+            "confidence": None,
+            "filename": filename,
+        }
+
+    if generic_url and provider in ("", "http", "custom"):
+        headers: dict[str, str] = {}
+        if generic_key:
+            headers["Authorization"] = f"Bearer {generic_key}"
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    generic_url,
+                    headers=headers,
+                    data={"lang": lang},
+                    files={"file": (filename, raw_bytes)},
+                )
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Cloud OCR fallback endpoint is unreachable.",
+            ) from exc
+
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Cloud OCR fallback returned HTTP {response.status_code}.",
+            )
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Cloud OCR fallback returned an invalid JSON payload.",
+            ) from exc
+
+        extracted = str(
+            payload.get("extracted_text") or payload.get("text") or ""
+        ).strip()
+        raw_conf = payload.get("confidence")
+        conf = float(raw_conf) if isinstance(raw_conf, (int, float)) else None
+        return {
+            "extracted_text": extracted,
+            "char_count": len(extracted),
+            "language": lang,
+            "confidence": conf,
+            "filename": filename,
+        }
+
+    return None
 
 
 def _ocr_pil_image(img: Any, lang: str, pytesseract_mod: Any) -> tuple[str, float | None]:
@@ -24,8 +183,7 @@ def _ocr_pil_image(img: Any, lang: str, pytesseract_mod: Any) -> tuple[str, floa
         confs = [
             float(c)
             for c in data.get("conf", [])
-            if str(c).strip() not in ("", "-1")
-            and float(c) >= 0
+            if str(c).strip() not in ("", "-1") and float(c) >= 0
         ]
         if confs:
             confidence = round(sum(confs) / len(confs), 1)
@@ -86,10 +244,23 @@ def extract_text_via_ocr(
         import pytesseract
         from PIL import Image
     except ImportError as exc:
+        fallback = _extract_via_cloud_fallback(clean_name, raw_bytes, normalized_lang)
+        if fallback is not None:
+            return fallback
         raise HTTPException(
             status_code=503,
-            detail="OCR dependencies (pytesseract and Pillow) are not installed on the server.",
+            detail="OCR dependencies (pytesseract/Pillow) are not installed and no cloud OCR fallback is configured.",
         ) from exc
+
+    tesseract_cmd = _configure_tesseract_cmd(pytesseract)
+    if not tesseract_cmd:
+        fallback = _extract_via_cloud_fallback(clean_name, raw_bytes, normalized_lang)
+        if fallback is not None:
+            return fallback
+        raise HTTPException(
+            status_code=503,
+            detail="Tesseract OCR binary is not installed or on PATH, and no cloud OCR fallback is configured.",
+        )
 
     temp_path: str | None = None
     try:
@@ -101,6 +272,11 @@ def extract_text_via_ocr(
             try:
                 from pdf2image import convert_from_path
             except ImportError as exc:
+                fallback = _extract_via_cloud_fallback(
+                    clean_name, raw_bytes, normalized_lang
+                )
+                if fallback is not None:
+                    return fallback
                 raise HTTPException(
                     status_code=503,
                     detail="Scanned PDF OCR requires pdf2image/poppler on the server. Please upload a PNG/JPG/WebP image or a text-based PDF.",
@@ -109,9 +285,14 @@ def extract_text_via_ocr(
             try:
                 pages = convert_from_path(temp_path)
             except Exception as exc:
+                fallback = _extract_via_cloud_fallback(
+                    clean_name, raw_bytes, normalized_lang
+                )
+                if fallback is not None:
+                    return fallback
                 raise HTTPException(
                     status_code=503,
-                    detail=f"Unable to rasterize scanned PDF: {exc}",
+                    detail="Unable to rasterize scanned PDF on this host.",
                 ) from exc
 
             page_texts: list[str] = []
@@ -143,6 +324,9 @@ def extract_text_via_ocr(
     except HTTPException:
         raise
     except pytesseract.TesseractNotFoundError as exc:
+        fallback = _extract_via_cloud_fallback(clean_name, raw_bytes, normalized_lang)
+        if fallback is not None:
+            return fallback
         raise HTTPException(
             status_code=503,
             detail="Tesseract OCR binary is not installed or not available on PATH.",
