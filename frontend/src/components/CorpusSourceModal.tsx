@@ -1,13 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToast } from "@/components/ToastProvider";
 import {
+  extractOcr,
   ingestUrl,
   uploadCorpusFile,
   type IngestUrlPayload,
+  type OcrLanguage,
 } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import type { SourceTier } from "@/lib/types";
+import type { Locale, SourceTier } from "@/lib/types";
 
 type CorpusSourceModalProps = {
   initialCorpusId: string;
@@ -36,12 +39,19 @@ function getKeySlot(response: unknown): 1 | 2 | 3 | undefined {
   return keySlot === 1 || keySlot === 2 || keySlot === 3 ? keySlot : undefined;
 }
 
+const ocrLanguageMap: Record<Locale, OcrLanguage> = {
+  en: "eng",
+  hi: "hin",
+  mr: "mar",
+};
+
 export default function CorpusSourceModal({
   initialCorpusId,
   onClose,
   onSourceAdded,
 }: CorpusSourceModalProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const { pushToast } = useToast();
   const [activeTab, setActiveTab] = useState<"upload" | "url">("upload");
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState("");
@@ -63,13 +73,37 @@ export default function CorpusSourceModal({
     setFeedback(null);
     try {
       const resolvedCorpusId = corpusId.trim() || "default";
+      const lowerName = file.name.toLowerCase();
+      const isImage =
+        lowerName.endsWith(".png") ||
+        lowerName.endsWith(".jpg") ||
+        lowerName.endsWith(".jpeg");
+
+      let uploadTarget = file;
+      if (isImage) {
+        const ocrResult = await extractOcr(
+          file,
+          ocrLanguageMap[locale] ?? "eng"
+        );
+        if (!ocrResult.extracted_text.trim()) {
+          const emptyMsg = t("inspector", "ocrEmptyResult");
+          setFeedback({ kind: "error", message: emptyMsg });
+          pushToast(emptyMsg, "error");
+          return;
+        }
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "ocr-source";
+        uploadTarget = new File([ocrResult.extracted_text], `${baseName}.txt`, {
+          type: "text/plain",
+        });
+      }
+
       const result = await uploadCorpusFile({
-        file,
+        file: uploadTarget,
         corpus_id: resolvedCorpusId,
         source_tier: sourceTier,
         effective_date: effectiveDate,
       });
-      const uploadedTitle = result.document?.title || file.name;
+      const uploadedTitle = result.document?.title || uploadTarget.name;
       const chunksCount = result.chunks_inserted ?? 0;
       const syncedCorpusId = result.document?.corpus_id || resolvedCorpusId;
       setFeedback({
@@ -82,10 +116,13 @@ export default function CorpusSourceModal({
         chunksInserted: chunksCount,
       });
     } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : t("sources", "uploadError");
       setFeedback({
         kind: "error",
-        message: error instanceof Error ? error.message : t("sources", "uploadError"),
+        message: msg,
       });
+      pushToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
@@ -197,7 +234,7 @@ export default function CorpusSourceModal({
               <span>{t("sources", "file")}</span>
               <input
                 type="file"
-                accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,image/png,image/jpeg"
                 required
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                 className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700"
