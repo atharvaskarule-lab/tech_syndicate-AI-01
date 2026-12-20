@@ -41,7 +41,23 @@ If `tesseract` is installed in a non-standard directory, set `TESSERACT_CMD` in 
 TESSERACT_CMD=C:\Path\To\Tesseract-OCR\tesseract.exe
 ```
 
-To support Hindi (`hin`) and Marathi (`mar`) OCR locally, select the Hindi/Marathi language data packs during installation (or place `hin.traineddata` and `mar.traineddata` in Tesseract's `tessdata` folder).
+To support Hindi (`hin`) and Marathi (`mar`) OCR locally, run the helper script (as Administrator if writing to `C:\Program Files\Tesseract-OCR\tessdata`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\backend\scripts\install_tessdata_win.ps1
+```
+
+Or pass a custom directory with `-TessDataDir`:
+
+```powershell
+.\backend\scripts\install_tessdata_win.ps1 -TessDataDir "C:\Path\To\tessdata"
+```
+
+Verify installed languages (`eng`, `hin`, `mar`):
+
+```powershell
+tesseract --list-langs
+```
 
 ### Optional Cloud OCR Fallback (Backend-Only)
 
