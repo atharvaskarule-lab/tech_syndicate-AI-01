@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ApiError, runEvals } from "@/lib/api";
+import { downloadCsv, downloadJson } from "@/lib/exportUtils";
 import { useLocale } from "@/lib/i18n";
 import type { ClaimStatus, EvalResult } from "@/lib/types";
 
@@ -109,6 +110,31 @@ export default function EvalsPage() {
     return result.details;
   }, [result, filter]);
 
+  function handleExportJson() {
+    if (!result) return;
+    downloadJson("truthengine-evals.json", {
+      ...result,
+      details: filteredDetails,
+    });
+  }
+
+  function handleExportCsv() {
+    if (!result) return;
+    downloadCsv(
+      "truthengine-evals.csv",
+      ["suite_name", "ran_at", "case_id", "expected", "actual", "passed", "note"],
+      filteredDetails.map((detail) => [
+        result.suite_name,
+        result.ran_at,
+        detail.case_id,
+        detail.expected,
+        detail.actual,
+        detail.passed,
+        detail.note,
+      ])
+    );
+  }
+
   return (
     <div className="space-y-8">
       <section className="flex flex-wrap items-end justify-between gap-4">
@@ -207,35 +233,53 @@ export default function EvalsPage() {
                 </p>
               </div>
 
-              <div
-                role="group"
-                aria-label={t("evals", "caseResults")}
-                className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"
-              >
-                {(
-                  [
-                    { key: "all", label: `${t("evals", "filterAll")} (${counts.all})` },
-                    { key: "passed", label: `${t("evals", "filterPassed")} (${counts.passed})` },
-                    { key: "failed", label: `${t("evals", "filterFailed")} (${counts.failed})` },
-                  ] as const
-                ).map((item) => {
-                  const active = filter === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => setFilter(item.key)}
-                      aria-pressed={active}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        active
-                          ? "bg-white text-slate-950 shadow-xs"
-                          : "text-slate-500 hover:text-slate-900"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label={t("evals", "caseResults")}
+                  className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"
+                >
+                  {(
+                    [
+                      { key: "all", label: `${t("evals", "filterAll")} (${counts.all})` },
+                      { key: "passed", label: `${t("evals", "filterPassed")} (${counts.passed})` },
+                      { key: "failed", label: `${t("evals", "filterFailed")} (${counts.failed})` },
+                    ] as const
+                  ).map((item) => {
+                    const active = filter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setFilter(item.key)}
+                        aria-pressed={active}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? "bg-white text-slate-950 shadow-xs"
+                            : "text-slate-500 hover:text-slate-900"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  disabled={filteredDetails.length === 0}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("evals", "exportJson")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={filteredDetails.length === 0}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("evals", "exportCsv")}
+                </button>
               </div>
             </div>
 

@@ -6,6 +6,11 @@ import CorpusSourceModal from "@/components/CorpusSourceModal";
 import EvidenceCopilot from "@/components/EvidenceCopilot";
 import { ApiError, verifyClaim } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
+import {
+  AUTH_STATE_EVENT,
+  getActiveReviewerLabel,
+  recordMyRunId,
+} from "@/lib/supabaseBrowser";
 import type { Claim, ClaimStatus, Locale, VerificationRun } from "@/lib/types";
 
 const CUSTOM_PRESETS_KEY = "truthengine_custom_presets_v1";
@@ -24,6 +29,7 @@ interface PresetItem {
   corpusId?: string;
   text: string;
   isCustom?: boolean;
+  createdBy?: string;
   localizedLabel?: Record<Locale, string>;
   localizedSublabel?: Record<Locale, string>;
 }
@@ -253,6 +259,7 @@ export default function ClaimInspectorPage() {
   const [activePreset, setActivePreset] = useState<string | null>(builtInPresets[0].id);
 
   const [customPresets, setCustomPresets] = useState<PresetItem[]>([]);
+  const [reviewerLabel, setReviewerLabel] = useState<string>("guest-reviewer");
   const [presetModalOpen, setPresetModalOpen] = useState(false);
   const [newPresetTitle, setNewPresetTitle] = useState("");
   const [newPresetSubtitle, setNewPresetSubtitle] = useState("");
@@ -297,6 +304,23 @@ export default function ClaimInspectorPage() {
       // Ignore quota errors
     }
   }
+
+  useEffect(() => {
+    let mounted = true;
+    const syncReviewer = async () => {
+      const label = await getActiveReviewerLabel();
+      if (mounted) setReviewerLabel(label);
+    };
+    void syncReviewer();
+    const onAuthChange = () => {
+      void syncReviewer();
+    };
+    window.addEventListener(AUTH_STATE_EVENT, onAuthChange);
+    return () => {
+      mounted = false;
+      window.removeEventListener(AUTH_STATE_EVENT, onAuthChange);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isVerifying) return;
@@ -357,6 +381,7 @@ export default function ClaimInspectorPage() {
       corpusId: newPresetCorpus.trim() || undefined,
       text,
       isCustom: true,
+      createdBy: reviewerLabel,
     };
     const next = [...customPresets, created];
     saveCustomPresets(next);
@@ -381,6 +406,8 @@ export default function ClaimInspectorPage() {
       });
       setRun(result);
       setActiveStep(verificationSteps.length);
+      const activeLabel = await getActiveReviewerLabel();
+      recordMyRunId(activeLabel, result.id);
     } catch (err) {
       setActiveStep(-1);
       setError(

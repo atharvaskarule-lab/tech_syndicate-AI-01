@@ -6,7 +6,14 @@ import {
   listRuns,
   submitDecision,
 } from "@/lib/api";
+import { downloadCsv, downloadJson } from "@/lib/exportUtils";
 import { useLocale } from "@/lib/i18n";
+import {
+  AUTH_STATE_EVENT,
+  getActiveReviewerLabel,
+  getMyRunIds,
+  recordMyRunId,
+} from "@/lib/supabaseBrowser";
 import type {
   AuditEvent,
   Claim,
@@ -238,6 +245,9 @@ export default function ReviewPage() {
   const [selectedRun, setSelectedRun] = useState<VerificationRun | null>(null);
   const selectionRequest = useRef(0);
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | "ALL">("ALL");
+  const [ownershipFilter, setOwnershipFilter] = useState<"all" | "mine">("all");
+  const [reviewerLabel, setReviewerLabel] = useState<string>("guest-reviewer");
+  const [myRunIds, setMyRunIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -274,6 +284,25 @@ export default function ReviewPage() {
     void Promise.resolve().then(loadRuns);
   }, [loadRuns]);
 
+  useEffect(() => {
+    let mounted = true;
+    const syncReviewer = async () => {
+      const label = await getActiveReviewerLabel();
+      if (!mounted) return;
+      setReviewerLabel(label);
+      setMyRunIds(getMyRunIds(label));
+    };
+    void syncReviewer();
+    const onAuthChange = () => {
+      void syncReviewer();
+    };
+    window.addEventListener(AUTH_STATE_EVENT, onAuthChange);
+    return () => {
+      mounted = false;
+      window.removeEventListener(AUTH_STATE_EVENT, onAuthChange);
+    };
+  }, []);
+
   const selectRun = (id: string) => {
     const run = runs.find((item) => item.id === id);
     if (!run) return;
@@ -303,7 +332,12 @@ export default function ReviewPage() {
 
   const visibleRuns = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
+    const attrTag = `[reviewer:${reviewerLabel}]`;
     return runs.filter((run) => {
+      const matchingOwner =
+        ownershipFilter === "all" ||
+        myRunIds.includes(run.id) ||
+        run.audit_events.some((event) => event.reason.includes(attrTag));
       const matchingStatus =
         statusFilter === "ALL" ||
         run.overall_status === statusFilter ||
@@ -313,9 +347,9 @@ export default function ReviewPage() {
         run.id.toLocaleLowerCase().includes(query) ||
         run.input_text.toLocaleLowerCase().includes(query) ||
         run.claims.some((claim) => claim.claim_text.toLocaleLowerCase().includes(query));
-      return matchingStatus && matchingText;
+      return matchingOwner && matchingStatus && matchingText;
     });
-  }, [runs, search, statusFilter]);
+  }, [myRunIds, ownershipFilter, reviewerLabel, runs, search, statusFilter]);
 
   const evidenceTriage = selectedRun ? groupEvidence(selectedRun.claims) : null;
 
@@ -326,7 +360,18 @@ export default function ReviewPage() {
     setActionError("");
     setNotice("");
     try {
-      const updated = await submitDecision(selectedRun.id, { action, reason })
+      const activeLabel = await getActiveReviewerLabel();
+      const trimmedReason = reason.trim();
+      const attributedReason = trimmedReason
+        ? `${trimmedReason} [reviewer:${activeLabel}]`
+        : `[reviewer:${activeLabel}]`;
+      const updated = await submitDecision(selectedRun.id, {
+        action,
+        reason: attributedReason,
+      });
+      recordMyRunId(activeLabel, updated.id);
+      setReviewerLabel(activeLabel);
+      setMyRunIds(getMyRunIds(activeLabel));
       setSelectedRun(updated);
       setRuns((current) => current.map((run) => run.id === updated.id ? updated : run));
       setNotice(`${t("review", "actionSuccess")} ${actionLabels[action]}.`);
@@ -350,6 +395,36 @@ export default function ReviewPage() {
       return;
     }
     await handleDecision("override", reason);
+  };
+
+  const handleExportRunsJson = () => {
+    downloadJson("truthengine-review-runs.json", visibleRuns);
+  };
+
+  const handleExportRunsCsv = () => {
+    downloadCsv(
+      "truthengine-review-runs.csv",
+      [
+        "run_id",
+        "corpus_id",
+        "overall_status",
+        "gate_passed",
+        "claims_count",
+        "locale",
+        "created_at",
+        "input_text",
+      ],
+      visibleRuns.map((run) => [
+        run.id,
+        run.corpus_id,
+        run.overall_status,
+        run.gate_passed,
+        run.claims.length,
+        run.locale,
+        run.created_at,
+        run.input_text,
+      ])
+    );
   };
 
   const actionButtons: { action: ReviewerAction; label: string; className: string }[] = [
@@ -382,20 +457,70 @@ export default function ReviewPage() {
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 p-4 sm:p-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <h2 className="text-base font-semibold text-slate-900">{t("review", "queue")}</h2>
-              <label className="relative block w-full lg:max-w-sm">
-                <span className="sr-only">{t("review", "search")}</span>
-                <svg className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <circle cx="8.75" cy="8.75" r="5.75" stroke="currentColor" strokeWidth="1.5" />
-                  <path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t("review", "search")}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-base font-semibold text-slate-900">{t("review", "queue")}</h2>
+                <div
+                  role="group"
+                  aria-label="Run ownership filter"
+                  className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOwnershipFilter("all")}
+                    aria-pressed={ownershipFilter === "all"}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      ownershipFilter === "all"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {t("review", "allRuns")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOwnershipFilter("mine")}
+                    aria-pressed={ownershipFilter === "mine"}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      ownershipFilter === "mine"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {t("review", "myRuns")}
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 lg:flex-1 lg:justify-end">
+                <label className="relative block w-full sm:w-auto sm:min-w-[240px] lg:max-w-sm">
+                  <span className="sr-only">{t("review", "search")}</span>
+                  <svg className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <circle cx="8.75" cy="8.75" r="5.75" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={t("review", "search")}
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={handleExportRunsJson}
+                  disabled={visibleRuns.length === 0}
+                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("review", "exportJson")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportRunsCsv}
+                  disabled={visibleRuns.length === 0}
+                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("review", "exportCsv")}
+                </button>
+              </div>
             </div>
             <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
               <button

@@ -203,6 +203,8 @@ const messages = {
       failBadge: "FAIL",
       noMatchingCases: "No cases match the selected filter.",
       backendError: "Unable to execute benchmark suite. Confirm the FastAPI backend is running.",
+      exportJson: "Export JSON",
+      exportCsv: "Export CSV",
     },
     actor: { agent: "Agent", gate: "Safety gate", reviewer: "Reviewer" },
     status: {
@@ -274,6 +276,10 @@ const messages = {
       gateBlock: "This run needs a reviewer decision before its response can be used.",
       gatePass: "Automated checks passed. Review and record the eligible outcome.",
       noReason: "No reason provided.",
+      allRuns: "All Runs",
+      myRuns: "My Runs",
+      exportJson: "Export JSON",
+      exportCsv: "Export CSV",
     },
   },
   hi: {
@@ -475,6 +481,8 @@ const messages = {
       failBadge: "FAIL",
       noMatchingCases: "चयनित फ़िल्टर से कोई केस मेल नहीं खाता।",
       backendError: "बेंचमार्क सूट नहीं चल सका। FastAPI बैकएंड की जाँच करें।",
+      exportJson: "JSON निर्यात",
+      exportCsv: "CSV निर्यात",
     },
     actor: { agent: "एजेंट", gate: "सुरक्षा गेट", reviewer: "समीक्षक" },
     status: {
@@ -546,6 +554,10 @@ const messages = {
       gateBlock: "उत्तर का उपयोग करने से पहले इस रन पर समीक्षक का निर्णय आवश्यक है।",
       gatePass: "स्वचालित जाँच सफल हुई। समीक्षा करें और पात्र निर्णय दर्ज करें।",
       noReason: "कोई कारण नहीं दिया गया।",
+      allRuns: "सभी रन",
+      myRuns: "मेरे रन",
+      exportJson: "JSON निर्यात",
+      exportCsv: "CSV निर्यात",
     },
   },
   mr: {
@@ -747,6 +759,8 @@ const messages = {
       failBadge: "FAIL",
       noMatchingCases: "निवडलेल्या फिल्टरशी कोणतीही केस जुळत नाही.",
       backendError: "बेंचमार्क सूट चालवता आला नाही. FastAPI बॅकएंड सुरू असल्याची खात्री करा.",
+      exportJson: "JSON निर्यात",
+      exportCsv: "CSV निर्यात",
     },
     actor: { agent: "एजंट", gate: "सुरक्षा गेट", reviewer: "पुनरावलोकक" },
     status: {
@@ -818,6 +832,10 @@ const messages = {
       gateBlock: "उत्तर वापरण्यापूर्वी या रनसाठी पुनरावलोकन आवश्यक आहे.",
       gatePass: "स्वयंचलित तपासण्या उत्तीर्ण. पुनरावलोकन करून पात्र निर्णय नोंदवा.",
       noReason: "कारण दिलेले नाही.",
+      allRuns: "सर्व रन्स",
+      myRuns: "माझे रन्स",
+      exportJson: "JSON निर्यात",
+      exportCsv: "CSV निर्यात",
     },
   },
 } as const;
