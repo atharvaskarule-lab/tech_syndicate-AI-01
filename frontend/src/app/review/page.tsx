@@ -7,6 +7,7 @@ import {
   submitDecision,
 } from "@/lib/api";
 import { downloadCsv, downloadJson } from "@/lib/exportUtils";
+import { useToast } from "@/components/ToastProvider";
 import { useLocale } from "@/lib/i18n";
 import {
   AUTH_STATE_EVENT,
@@ -240,6 +241,7 @@ function EvidenceTriageSection({
 
 export default function ReviewPage() {
   const { locale, t } = useLocale();
+  const { pushToast } = useToast();
   const [runs, setRuns] = useState<VerificationRun[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedRun, setSelectedRun] = useState<VerificationRun | null>(null);
@@ -375,6 +377,7 @@ export default function ReviewPage() {
       setSelectedRun(updated);
       setRuns((current) => current.map((run) => run.id === updated.id ? updated : run));
       setNotice(`${t("review", "actionSuccess")} ${actionLabels[action]}.`);
+      pushToast(`${t("review", "actionSuccess")} ${actionLabels[action]}.`, "success");
       if (action === "override") {
         setOverrideOpen(false);
         setOverrideReason("");
@@ -399,6 +402,7 @@ export default function ReviewPage() {
 
   const handleExportRunsJson = () => {
     downloadJson("truthengine-review-runs.json", visibleRuns);
+    pushToast(t("review", "exportJson"), "info");
   };
 
   const handleExportRunsCsv = () => {
@@ -425,6 +429,7 @@ export default function ReviewPage() {
         run.input_text,
       ])
     );
+    pushToast(t("review", "exportCsv"), "info");
   };
 
   const actionButtons: { action: ReviewerAction; label: string; className: string }[] = [

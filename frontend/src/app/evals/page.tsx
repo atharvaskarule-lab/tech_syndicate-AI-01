@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ApiError, runEvals } from "@/lib/api";
 import { downloadCsv, downloadJson } from "@/lib/exportUtils";
+import { useToast } from "@/components/ToastProvider";
 import { useLocale } from "@/lib/i18n";
 import type { ClaimStatus, EvalResult } from "@/lib/types";
 
@@ -74,6 +75,7 @@ function KpiCard({ label, rate, target, invert = false }: KpiCardProps) {
 
 export default function EvalsPage() {
   const { locale, t } = useLocale();
+  const { pushToast } = useToast();
   const [result, setResult] = useState<EvalResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export default function EvalsPage() {
       ...result,
       details: filteredDetails,
     });
+    pushToast(t("evals", "exportJson"), "info");
   }
 
   function handleExportCsv() {
@@ -133,6 +136,7 @@ export default function EvalsPage() {
         detail.note,
       ])
     );
+    pushToast(t("evals", "exportCsv"), "info");
   }
 
   return (

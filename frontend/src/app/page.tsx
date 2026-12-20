@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import CorpusSourceModal from "@/components/CorpusSourceModal";
 import EvidenceCopilot from "@/components/EvidenceCopilot";
+import { useToast } from "@/components/ToastProvider";
 import { ApiError, verifyClaim } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
 import {
@@ -250,6 +251,7 @@ function ClaimEvidenceCard({ claim, index }: { claim: Claim; index: number }) {
 
 export default function ClaimInspectorPage() {
   const { locale, t } = useLocale();
+  const { pushToast } = useToast();
   const [corpusOptionsList, setCorpusOptionsList] = useState<
     { id: string; label: string }[]
   >(() => [...corpusOptions]);
@@ -333,6 +335,22 @@ export default function ClaimInspectorPage() {
     return () => window.clearInterval(interval);
   }, [isVerifying, verificationSteps.length]);
 
+  useEffect(() => {
+    if (!presetModalOpen && !sourceModalOpen && !copilotOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (presetModalOpen) {
+        setPresetModalOpen(false);
+      } else if (sourceModalOpen) {
+        setSourceModalOpen(false);
+      } else if (copilotOpen) {
+        setCopilotOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [copilotOpen, presetModalOpen, sourceModalOpen]);
+
   function handlePreset(preset: PresetItem) {
     if (preset.corpusId) {
       const targetCorpus = preset.corpusId;
@@ -387,6 +405,7 @@ export default function ClaimInspectorPage() {
     saveCustomPresets(next);
     handlePreset(created);
     setPresetModalOpen(false);
+    pushToast(`${t("inspector", "presetSave")}: ${title}`, "success");
   }
 
   async function handleVerify() {
@@ -581,6 +600,12 @@ export default function ClaimInspectorPage() {
             onChange={(event) => {
               setInputText(event.target.value);
               setActivePreset(null);
+            }}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !isVerifying) {
+                event.preventDefault();
+                void handleVerify();
+              }
             }}
             placeholder={t("inspector", "claimInputPlaceholder")}
             className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
@@ -808,9 +833,9 @@ export default function ClaimInspectorPage() {
             setActiveStep(-1);
             const chunkText =
               typeof chunksInserted === "number" ? ` (${chunksInserted} chunks)` : "";
-            setCorpusNotice(
-              `${t("inspector", "corpus")}: "${nextCorpusId}" · "${title}"${chunkText}`
-            );
+            const message = `${t("inspector", "corpus")}: "${nextCorpusId}" · "${title}"${chunkText}`;
+            setCorpusNotice(message);
+            pushToast(message, "success");
           }}
         />
       )}
