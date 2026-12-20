@@ -77,6 +77,7 @@ function ProfileHubContent() {
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [faqSearch, setFaqSearch] = useState("");
 
   const configError = getSupabaseConfigError();
 
@@ -265,6 +266,28 @@ function ProfileHubContent() {
     { q: t("profile", "faqQ5"), a: t("profile", "faqA5") },
   ];
 
+  const normalizedFaqQuery = faqSearch.trim().toLocaleLowerCase();
+  const filteredFaqItems = normalizedFaqQuery
+    ? faqItems.filter(
+        (item) =>
+          item.q.toLocaleLowerCase().includes(normalizedFaqQuery) ||
+          item.a.toLocaleLowerCase().includes(normalizedFaqQuery)
+      )
+    : faqItems;
+
+  const profileInitials = (() => {
+    if (displayName.trim()) {
+      const parts = displayName.trim().split(/\s+/);
+      return parts.length >= 2
+        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+        : parts[0].slice(0, 2).toUpperCase();
+    }
+    if (userEmail) {
+      return userEmail.slice(0, 2).toUpperCase();
+    }
+    return "GR";
+  })();
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -351,6 +374,38 @@ function ProfileHubContent() {
         </div>
       ) : activeTab === "profile" ? (
         <>
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-4">
+              <div
+                className={`flex size-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold ${
+                  userId
+                    ? "bg-slate-900 text-white"
+                    : "border border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                {profileInitials}
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold text-slate-950">
+                  {displayName.trim() ||
+                    (userEmail ? userEmail.split("@")[0] : t("auth", "guestBadge"))}
+                </h2>
+                <p className="truncate font-mono text-xs text-slate-500">
+                  {userEmail ?? t("auth", "guestDemoLabel")}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${
+                userId
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+              }`}
+            >
+              {userId ? roleLabel : t("auth", "guestDemoLabel")}
+            </span>
+          </section>
+
           <section className="rounded-2xl border border-slate-200 bg-white p-6">
             <form onSubmit={handleSaveProfile} className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -473,52 +528,84 @@ function ProfileHubContent() {
             </p>
 
             <form onSubmit={handleSaveSettings} className="mt-5 space-y-5">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-5 sm:grid-cols-2">
                 <div>
-                  <label
-                    htmlFor="settings-locale"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
-                  >
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {t("profile", "preferredLocaleLabel")}
-                  </label>
-                  <select
-                    id="settings-locale"
-                    value={preferredLocale}
-                    onChange={(e) => {
-                      const next = e.target.value as Locale;
-                      setPreferredLocale(next);
-                      setLocale(next);
-                    }}
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900"
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={t("profile", "preferredLocaleLabel")}
+                    className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1"
                   >
-                    <option value="en">English (EN)</option>
-                    <option value="hi">हिन्दी (HI)</option>
-                    <option value="mr">मराठी (MR)</option>
-                  </select>
+                    {(
+                      [
+                        { value: "en", label: "EN" },
+                        { value: "hi", label: "हिं" },
+                        { value: "mr", label: "मर" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = preferredLocale === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setPreferredLocale(opt.value);
+                            setLocale(opt.value);
+                          }}
+                          aria-pressed={active}
+                          className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                            active
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-600 hover:bg-white hover:text-slate-900"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="settings-theme"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
-                  >
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {t("profile", "preferredThemeLabel")}
-                  </label>
-                  <select
-                    id="settings-theme"
-                    value={preferredTheme}
-                    onChange={(e) => {
-                      const next = e.target.value as ProfileThemePref;
-                      setPreferredTheme(next);
-                      setMode(toThemeMode(next));
-                    }}
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900"
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={t("profile", "preferredThemeLabel")}
+                    className="mt-2 grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"
                   >
-                    <option value="light">{t("profile", "themeLight")}</option>
-                    <option value="dark">{t("profile", "themeDark")}</option>
-                    <option value="auto">{t("profile", "themeAuto")}</option>
-                    <option value="hc">{t("profile", "themeHc")}</option>
-                  </select>
+                    {(
+                      [
+                        { value: "light", label: t("profile", "themeLight") },
+                        { value: "dark", label: t("profile", "themeDark") },
+                        { value: "auto", label: "Auto" },
+                        { value: "hc", label: "HC" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = preferredTheme === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setPreferredTheme(opt.value);
+                            setMode(toThemeMode(opt.value));
+                          }}
+                          aria-pressed={active}
+                          className={`rounded-lg px-2 py-2 text-xs font-semibold transition ${
+                            active
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-600 hover:bg-white hover:text-slate-900"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -578,30 +665,54 @@ function ProfileHubContent() {
         </div>
       ) : (
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-semibold text-slate-950">
-            {t("profile", "faqTitle")}
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            {t("profile", "faqSubtitle")}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-950">
+                {t("profile", "faqTitle")}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                {t("profile", "faqSubtitle")}
+              </p>
+            </div>
+            <label className="relative block w-full sm:w-64">
+              <span className="sr-only">{t("profile", "faqSearchPlaceholder")}</span>
+              <input
+                type="search"
+                value={faqSearch}
+                onChange={(e) => setFaqSearch(e.target.value)}
+                placeholder={t("profile", "faqSearchPlaceholder")}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+          </div>
 
           <div className="mt-5 divide-y divide-slate-100">
-            {faqItems.map((item, idx) => (
-              <details key={idx} className="group py-3.5" open={idx === 0}>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
-                  <span>{item.q}</span>
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 text-xs text-slate-400 transition group-open:rotate-180"
-                  >
-                    ▾
-                  </span>
-                </summary>
-                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
-                  {item.a}
-                </p>
-              </details>
-            ))}
+            {filteredFaqItems.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                {t("profile", "faqNoResults")}
+              </p>
+            ) : (
+              filteredFaqItems.map((item, idx) => (
+                <details
+                  key={item.q}
+                  className="group py-3.5"
+                  open={idx === 0 || Boolean(normalizedFaqQuery)}
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
+                    <span>{item.q}</span>
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 text-xs text-slate-400 transition group-open:rotate-180"
+                    >
+                      ▾
+                    </span>
+                  </summary>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                    {item.a}
+                  </p>
+                </details>
+              ))
+            )}
           </div>
         </section>
       )}

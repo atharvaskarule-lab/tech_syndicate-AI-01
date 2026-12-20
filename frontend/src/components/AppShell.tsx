@@ -280,7 +280,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                   aria-label={t("auth", "accountMenu")}
-                  className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 transition hover:border-slate-300 hover:bg-slate-50"
+                  className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
                   <span
                     className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${
@@ -289,7 +289,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         : "bg-slate-900 text-white"
                     }`}
                   >
-                    {initials}
+                    {demoActive && !userEmail ? (
+                      <svg
+                        className="size-4"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <circle cx="10" cy="6.5" r="3" stroke="currentColor" strokeWidth="1.6" />
+                        <path
+                          d="M4.5 16.5a5.5 5.5 0 0 1 11 0"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    ) : (
+                      initials
+                    )}
                   </span>
                   <svg
                     className={`size-3.5 text-slate-500 transition-transform ${
@@ -319,13 +336,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       {userEmail ? (
                         <>
                           <p className="truncate text-sm font-semibold text-slate-900">
-                            {displayName || userEmail}
+                            {displayName || userEmail.split("@")[0]}
                           </p>
-                          {displayName && (
-                            <p className="truncate font-mono text-[11px] text-slate-500">
-                              {userEmail}
-                            </p>
-                          )}
+                          <p className="truncate font-mono text-[11px] text-slate-500">
+                            {userEmail}
+                          </p>
                           <span className="mt-1.5 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                             {roleLabel || t("auth", "reviewerRole")}
                           </span>
@@ -344,7 +359,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
                     <div className="py-1.5">
                       <Link
-                        href="/profile"
+                        href="/profile?tab=profile"
                         role="menuitem"
                         onClick={() => setMenuOpen(false)}
                         className="flex items-center rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-950"
