@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import CorpusSourceModal from "@/components/CorpusSourceModal";
 import EvidenceCopilot from "@/components/EvidenceCopilot";
 import { useToast } from "@/components/ToastProvider";
-import { ApiError, verifyClaim } from "@/lib/api";
+import { ApiError, extractOcr, verifyClaim, type OcrLanguage } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
 import {
   AUTH_STATE_EVENT,
@@ -275,6 +275,9 @@ export default function ClaimInspectorPage() {
   const [run, setRun] = useState<VerificationRun | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [isScanningOcr, setIsScanningOcr] = useState(false);
+  const [ocrDragActive, setOcrDragActive] = useState(false);
+  const ocrInputRef = useRef<HTMLInputElement | null>(null);
 
   const verificationSteps = [
     t("inspector", "step1"),
@@ -437,6 +440,76 @@ export default function ClaimInspectorPage() {
     }
   }
 
+  const ocrLanguageMap: Record<Locale, OcrLanguage> = {
+    en: "eng",
+    hi: "hin",
+    mr: "mar",
+  };
+
+  async function handleOcrFile(file: File) {
+    const lowerName = file.name.toLowerCase();
+    const validExt =
+      lowerName.endsWith(".png") ||
+      lowerName.endsWith(".jpg") ||
+      lowerName.endsWith(".jpeg") ||
+      lowerName.endsWith(".webp") ||
+      lowerName.endsWith(".pdf");
+
+    if (!validExt) {
+      const msg = t("inspector", "ocrInvalidType");
+      setError(msg);
+      pushToast(msg, "error");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      const msg = t("inspector", "ocrFileTooLarge");
+      setError(msg);
+      pushToast(msg, "error");
+      return;
+    }
+
+    setError(null);
+    setIsScanningOcr(true);
+    try {
+      const res = await extractOcr(file, ocrLanguageMap[locale] ?? "eng");
+      if (!res.extracted_text.trim()) {
+        const msg = t("inspector", "ocrEmptyResult");
+        setError(msg);
+        pushToast(msg, "error");
+        return;
+      }
+      setInputText(res.extracted_text);
+      setActivePreset(null);
+      const confSuffix =
+        typeof res.confidence === "number" ? ` · ${res.confidence}%` : "";
+      pushToast(
+        `${t("inspector", "ocrSuccessToast")}: ${res.char_count} chars (${res.filename}${confSuffix})`,
+        "success"
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : t("inspector", "ocrErrorFallback");
+      setError(msg);
+      pushToast(msg, "error");
+    } finally {
+      setIsScanningOcr(false);
+      if (ocrInputRef.current) {
+        ocrInputRef.current.value = "";
+      }
+    }
+  }
+
+  function handleOcrDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setOcrDragActive(false);
+    if (isScanningOcr || isVerifying) return;
+    const dropped = event.dataTransfer.files?.[0];
+    if (dropped) {
+      void handleOcrFile(dropped);
+    }
+  }
+
   const allPresets: PresetItem[] = [...builtInPresets, ...customPresets];
 
   return (
@@ -587,29 +660,68 @@ export default function ClaimInspectorPage() {
         </div>
 
         <div className="mt-5">
-          <label
-            htmlFor="claims-input"
-            className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="claims-input"
+              className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              {t("inspector", "claimInputLabel")}
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                ref={ocrInputRef}
+                type="file"
+                accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
+                className="sr-only"
+                onChange={(event) => {
+                  const selected = event.target.files?.[0];
+                  if (selected) void handleOcrFile(selected);
+                }}
+              />
+              <button
+                type="button"
+                disabled={isScanningOcr || isVerifying}
+                onClick={() => ocrInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isScanningOcr
+                  ? t("inspector", "ocrScanning")
+                  : t("inspector", "ocrScanButton")}
+              </button>
+            </div>
+          </div>
+          <div
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (!isScanningOcr && !isVerifying) setOcrDragActive(true);
+            }}
+            onDragLeave={() => setOcrDragActive(false)}
+            onDrop={handleOcrDrop}
+            className={`mt-2 rounded-xl transition ${
+              ocrDragActive ? "ring-2 ring-slate-900 ring-offset-2" : ""
+            }`}
           >
-            {t("inspector", "claimInputLabel")}
-          </label>
-          <textarea
-            id="claims-input"
-            rows={4}
-            value={inputText}
-            onChange={(event) => {
-              setInputText(event.target.value);
-              setActivePreset(null);
-            }}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !isVerifying) {
-                event.preventDefault();
-                void handleVerify();
-              }
-            }}
-            placeholder={t("inspector", "claimInputPlaceholder")}
-            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-          />
+            <textarea
+              id="claims-input"
+              rows={4}
+              value={inputText}
+              onChange={(event) => {
+                setInputText(event.target.value);
+                setActivePreset(null);
+              }}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !isVerifying) {
+                  event.preventDefault();
+                  void handleVerify();
+                }
+              }}
+              placeholder={t("inspector", "claimInputPlaceholder")}
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-400">
+            {t("inspector", "ocrDropHint")}
+          </p>
         </div>
 
         {corpusNotice && (

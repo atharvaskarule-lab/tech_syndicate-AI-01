@@ -248,3 +248,27 @@ export function ingestUrl(
     body: JSON.stringify(payload),
   });
 }
+
+export type OcrLanguage = "eng" | "hin" | "mar";
+
+export interface OcrExtractResponse {
+  extracted_text: string;
+  char_count: number;
+  language: OcrLanguage;
+  confidence: number | null;
+  filename: string;
+}
+
+export function extractOcr(
+  file: File,
+  lang: OcrLanguage = "eng"
+): Promise<OcrExtractResponse> {
+  const formData = new FormData();
+  formData.append("file", file, file.name);
+  formData.append("lang", lang);
+
+  return request<OcrExtractResponse>("/api/ocr/extract", {
+    method: "POST",
+    body: formData,
+  });
+}
