@@ -573,10 +573,16 @@ export default function ClaimInspectorPage() {
             </select>
           </div>
 
-          <span className="text-xs text-slate-500">
-            {t("inspector", "locale")}:{" "}
-            <span className="font-mono font-semibold uppercase text-slate-700">{locale}</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              Powered by Olostep
+            </span>
+            <span className="text-xs text-slate-500">
+              {t("inspector", "locale")}:{" "}
+              <span className="font-mono font-semibold uppercase text-slate-700">{locale}</span>
+            </span>
+          </div>
         </div>
 
         <div className="mt-5">
