@@ -18,6 +18,7 @@ const navigation = [
   { href: "/", key: "inspector" },
   { href: "/review", key: "review" },
   { href: "/evals", key: "evals" },
+  { href: "/profile", key: "profile" },
 ] as const;
 
 const localeOptions: { locale: Locale; label: string }[] = [
@@ -41,7 +42,9 @@ function isGatedPath(pathname: string): boolean {
     pathname === "/review" ||
     pathname.startsWith("/review/") ||
     pathname === "/evals" ||
-    pathname.startsWith("/evals/")
+    pathname.startsWith("/evals/") ||
+    pathname === "/profile" ||
+    pathname.startsWith("/profile/")
   );
 }
 
