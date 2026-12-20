@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
@@ -18,7 +18,6 @@ const navigation = [
   { href: "/", key: "inspector" },
   { href: "/review", key: "review" },
   { href: "/evals", key: "evals" },
-  { href: "/profile", key: "profile" },
 ] as const;
 
 const localeOptions: { locale: Locale; label: string }[] = [
@@ -48,6 +47,20 @@ function isGatedPath(pathname: string): boolean {
   );
 }
 
+function getUserInitials(displayName: string | null, email: string | null, demo: boolean): string {
+  if (displayName && displayName.trim()) {
+    const parts = displayName.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  if (email && email.trim()) {
+    return email.trim().slice(0, 2).toUpperCase();
+  }
+  return demo ? "GR" : "?";
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -55,8 +68,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { mode, setMode } = useTheme();
 
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [roleLabel, setRoleLabel] = useState<string | null>(null);
   const [demoActive, setDemoActive] = useState(false);
   const [authHydrated, setAuthHydrated] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -70,11 +87,32 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     syncDemo();
 
     if (supabase) {
+      const loadProfileSummary = async (uid: string | undefined) => {
+        if (!uid) {
+          setDisplayName(null);
+          setRoleLabel(null);
+          return;
+        }
+        try {
+          const { data } = await supabase
+            .from("profiles")
+            .select("display_name, role_label")
+            .eq("id", uid)
+            .maybeSingle();
+          if (!mounted) return;
+          setDisplayName(data?.display_name?.trim() || null);
+          setRoleLabel(data?.role_label?.trim() || null);
+        } catch {
+          // Ignore if profiles table is not yet provisioned.
+        }
+      };
+
       supabase.auth
         .getSession()
         .then(({ data }) => {
           if (!mounted) return;
           setUserEmail(data.session?.user?.email ?? null);
+          void loadProfileSummary(data.session?.user?.id);
           setAuthHydrated(true);
         })
         .catch(() => {
@@ -87,6 +125,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       } = supabase.auth.onAuthStateChange((_event, session) => {
         if (!mounted) return;
         setUserEmail(session?.user?.email ?? null);
+        void loadProfileSummary(session?.user?.id);
         setAuthHydrated(true);
       });
 
@@ -133,7 +172,32 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [authHydrated, gatedRoute, isAuthenticated, pathname, router]);
 
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
   const handleSignOut = async () => {
+    setMenuOpen(false);
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
       try {
@@ -144,11 +208,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
     setDemoSessionActive(false);
     setUserEmail(null);
+    setDisplayName(null);
+    setRoleLabel(null);
     setDemoActive(false);
     if (pathname !== "/login") {
       router.replace("/login");
     }
   };
+
+  const initials = getUserInitials(displayName, userEmail, demoActive);
 
   return (
     <div className="te-shell min-h-screen text-slate-900">
@@ -182,31 +250,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Theme mode"
-              className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1"
-            >
-              {themeOptions.map((option) => (
-                <button
-                  key={option.mode}
-                  type="button"
-                  onClick={() => setMode(option.mode)}
-                  aria-pressed={mode === option.mode}
-                  aria-label={option.label}
-                  title={option.label}
-                  className={`rounded px-2 py-1 text-xs font-semibold transition ${
-                    mode === option.mode
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  {option.shortLabel}
-                </button>
-              ))}
-            </div>
-
+          <div className="flex items-center gap-2.5">
             <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1">
               {localeOptions.map((option, index) => (
                 <span key={option.locale} className="flex items-center">
@@ -228,40 +272,154 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </div>
 
-            {userEmail ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
-                <span
-                  className="max-w-[160px] truncate text-xs font-medium text-slate-700"
-                  title={userEmail}
-                >
-                  {userEmail}
-                </span>
+            {userEmail || demoActive ? (
+              <div ref={menuRef} className="relative">
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  className="rounded px-2 py-0.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-label={t("auth", "accountMenu")}
+                  className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 transition hover:border-slate-300 hover:bg-slate-50"
                 >
-                  {t("auth", "signOut")}
+                  <span
+                    className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${
+                      demoActive && !userEmail
+                        ? "border border-amber-200 bg-amber-50 text-amber-800"
+                        : "bg-slate-900 text-white"
+                    }`}
+                  >
+                    {initials}
+                  </span>
+                  <svg
+                    className={`size-3.5 text-slate-500 transition-transform ${
+                      menuOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 6l4 4 4-4"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </button>
-              </div>
-            ) : demoActive ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1">
-                <span className="text-xs font-semibold text-amber-800">
-                  {t("auth", "guestBadge")}
-                </span>
-                <Link
-                  href="/login"
-                  className="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-700 transition hover:bg-white/70 hover:text-slate-900"
-                >
-                  {t("auth", "signInLink")}
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="rounded px-1.5 py-0.5 text-xs font-semibold text-amber-900 transition hover:bg-white/70"
-                >
-                  {t("auth", "signOut")}
-                </button>
+
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    aria-label={t("auth", "accountMenu")}
+                    className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
+                  >
+                    <div className="border-b border-slate-100 px-3 py-2.5">
+                      {userEmail ? (
+                        <>
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {displayName || userEmail}
+                          </p>
+                          {displayName && (
+                            <p className="truncate font-mono text-[11px] text-slate-500">
+                              {userEmail}
+                            </p>
+                          )}
+                          <span className="mt-1.5 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            {roleLabel || t("auth", "reviewerRole")}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-sm font-semibold text-slate-900">
+                            {t("auth", "guestBadge")}
+                          </p>
+                          <span className="mt-1 inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                            {t("auth", "guestDemoLabel")}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="py-1.5">
+                      <Link
+                        href="/profile"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-950"
+                      >
+                        {t("nav", "profile")}
+                      </Link>
+                      <Link
+                        href="/profile?tab=settings"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-950"
+                      >
+                        {t("auth", "settings")}
+                      </Link>
+                      <Link
+                        href="/profile?tab=faq"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-950"
+                      >
+                        {t("auth", "helpFaq")}
+                      </Link>
+                    </div>
+
+                    <div className="border-t border-slate-100 px-3 py-2.5">
+                      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        {t("auth", "themeLabel")}
+                      </p>
+                      <div
+                        role="group"
+                        aria-label="Theme mode"
+                        className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1"
+                      >
+                        {themeOptions.map((option) => (
+                          <button
+                            key={option.mode}
+                            type="button"
+                            onClick={() => setMode(option.mode)}
+                            aria-pressed={mode === option.mode}
+                            aria-label={option.label}
+                            title={option.label}
+                            className={`rounded px-1.5 py-1 text-[11px] font-semibold transition ${
+                              mode === option.mode
+                                ? "bg-slate-900 text-white"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            {option.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-1.5">
+                      {demoActive && !userEmail && (
+                        <Link
+                          href="/login?next=%2Fprofile"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="mb-1 flex items-center rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-50"
+                        >
+                          {t("profile", "signInToSave")}
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleSignOut()}
+                        className="flex w-full items-center rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                      >
+                        {t("auth", "signOut")}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <Link

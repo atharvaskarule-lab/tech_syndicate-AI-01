@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
+import { useToast } from "@/components/ToastProvider";
 import { useLocale } from "@/lib/i18n";
 import {
   AUTH_STATE_EVENT,
@@ -13,6 +15,7 @@ import {
 import type { Locale } from "@/lib/types";
 
 type ProfileThemePref = "light" | "dark" | "auto" | "hc";
+type ProfileTab = "profile" | "settings" | "faq";
 
 function toThemeMode(pref: ProfileThemePref): ThemeMode {
   if (pref === "auto") return "system";
@@ -42,9 +45,19 @@ function normalizeLocale(value: unknown, fallback: Locale): Locale {
   return fallback;
 }
 
-export default function ProfilePage() {
+function normalizeTab(value: string | null): ProfileTab {
+  if (value === "settings" || value === "faq") return value;
+  return "profile";
+}
+
+function ProfileHubContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = normalizeTab(searchParams.get("tab"));
+
   const { locale, setLocale, t } = useLocale();
   const { mode, setMode } = useTheme();
+  const { pushToast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -149,9 +162,21 @@ export default function ProfilePage() {
 
   const isReadOnly = !userId;
 
-  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!userId) return;
+  const switchTab = (nextTab: ProfileTab) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    router.replace(nextTab === "profile" ? "/profile" : `/profile?tab=${nextTab}`);
+  };
+
+  const persistProfile = async (
+    nextLocale: Locale = preferredLocale,
+    nextTheme: ProfileThemePref = preferredTheme
+  ) => {
+    if (!userId) {
+      setLocale(nextLocale);
+      setMode(toThemeMode(nextTheme));
+      return;
+    }
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
@@ -170,8 +195,8 @@ export default function ProfilePage() {
           display_name: displayName.trim(),
           role_label: roleLabel.trim() || "Reviewer",
           org_name: orgName.trim(),
-          preferred_locale: preferredLocale,
-          preferred_theme: preferredTheme,
+          preferred_locale: nextLocale,
+          preferred_theme: nextTheme,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "id" }
@@ -182,14 +207,25 @@ export default function ProfilePage() {
         return;
       }
 
-      setLocale(preferredLocale);
-      setMode(toThemeMode(preferredTheme));
+      setLocale(nextLocale);
+      setMode(toThemeMode(nextTheme));
       setStatusMsg(t("profile", "saveSuccess"));
+      pushToast(t("profile", "saveSuccess"), "success");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t("profile", "saveError"));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await persistProfile(preferredLocale, preferredTheme);
+  };
+
+  const handleSaveSettings = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await persistProfile(preferredLocale, preferredTheme);
   };
 
   const handleResetPassword = async () => {
@@ -213,6 +249,7 @@ export default function ProfilePage() {
         return;
       }
       setStatusMsg(t("profile", "resetPasswordSuccess"));
+      pushToast(t("profile", "resetPasswordSuccess"), "success");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t("profile", "saveError"));
     } finally {
@@ -220,8 +257,16 @@ export default function ProfilePage() {
     }
   };
 
+  const faqItems = [
+    { q: t("profile", "faqQ1"), a: t("profile", "faqA1") },
+    { q: t("profile", "faqQ2"), a: t("profile", "faqA2") },
+    { q: t("profile", "faqQ3"), a: t("profile", "faqA3") },
+    { q: t("profile", "faqQ4"), a: t("profile", "faqA4") },
+    { q: t("profile", "faqQ5"), a: t("profile", "faqA5") },
+  ];
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
           {t("profile", "eyebrow")}
@@ -232,6 +277,38 @@ export default function ProfilePage() {
         <p className="mt-2 text-sm leading-6 text-slate-600">
           {t("profile", "subtitle")}
         </p>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label={t("profile", "title")}
+        className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1"
+      >
+        {(
+          [
+            { id: "profile", label: t("profile", "tabProfile") },
+            { id: "settings", label: t("profile", "tabSettings") },
+            { id: "faq", label: t("profile", "tabFaq") },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => switchTab(tab.id)}
+              className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                active
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {configError && (
@@ -262,7 +339,7 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {loading ? (
+      {loading && activeTab !== "faq" ? (
         <div
           role="status"
           className="flex min-h-[220px] items-center justify-center rounded-2xl border border-slate-200 bg-white p-8"
@@ -272,35 +349,27 @@ export default function ProfilePage() {
             <span>{t("profile", "loading")}</span>
           </div>
         </div>
-      ) : (
+      ) : activeTab === "profile" ? (
         <>
           <section className="rounded-2xl border border-slate-200 bg-white p-6">
-            <form onSubmit={handleSave} className="space-y-5">
+            <form onSubmit={handleSaveProfile} className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {t("profile", "emailLabel")}
-                  </label>
+                  </span>
                   <p className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-700">
                     {userEmail ?? t("auth", "guestBadge")}
                   </p>
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="profile-role"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
-                  >
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {t("profile", "roleLabel")}
-                  </label>
-                  <input
-                    id="profile-role"
-                    type="text"
-                    value={roleLabel}
-                    disabled={isReadOnly}
-                    onChange={(e) => setRoleLabel(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
-                  />
+                  </span>
+                  <p className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700">
+                    {userId ? roleLabel : t("auth", "guestBadge")}
+                  </p>
                 </div>
               </div>
 
@@ -339,49 +408,6 @@ export default function ProfilePage() {
                     placeholder={t("profile", "orgNamePlaceholder")}
                     className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
                   />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="profile-locale"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
-                  >
-                    {t("profile", "preferredLocaleLabel")}
-                  </label>
-                  <select
-                    id="profile-locale"
-                    value={preferredLocale}
-                    disabled={isReadOnly}
-                    onChange={(e) => setPreferredLocale(e.target.value as Locale)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <option value="en">English (EN)</option>
-                    <option value="hi">हिन्दी (HI)</option>
-                    <option value="mr">मराठी (MR)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="profile-theme"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
-                  >
-                    {t("profile", "preferredThemeLabel")}
-                  </label>
-                  <select
-                    id="profile-theme"
-                    value={preferredTheme}
-                    disabled={isReadOnly}
-                    onChange={(e) => setPreferredTheme(e.target.value as ProfileThemePref)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <option value="light">{t("profile", "themeLight")}</option>
-                    <option value="dark">{t("profile", "themeDark")}</option>
-                    <option value="auto">{t("profile", "themeAuto")}</option>
-                    <option value="hc">{t("profile", "themeHc")}</option>
-                  </select>
                 </div>
               </div>
 
@@ -436,7 +462,163 @@ export default function ProfilePage() {
             </button>
           </section>
         </>
+      ) : activeTab === "settings" ? (
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h2 className="text-base font-semibold text-slate-950">
+              {t("profile", "settingsTitle")}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              {t("profile", "settingsSubtitle")}
+            </p>
+
+            <form onSubmit={handleSaveSettings} className="mt-5 space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="settings-locale"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    {t("profile", "preferredLocaleLabel")}
+                  </label>
+                  <select
+                    id="settings-locale"
+                    value={preferredLocale}
+                    onChange={(e) => {
+                      const next = e.target.value as Locale;
+                      setPreferredLocale(next);
+                      setLocale(next);
+                    }}
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900"
+                  >
+                    <option value="en">English (EN)</option>
+                    <option value="hi">हिन्दी (HI)</option>
+                    <option value="mr">मराठी (MR)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-theme"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    {t("profile", "preferredThemeLabel")}
+                  </label>
+                  <select
+                    id="settings-theme"
+                    value={preferredTheme}
+                    onChange={(e) => {
+                      const next = e.target.value as ProfileThemePref;
+                      setPreferredTheme(next);
+                      setMode(toThemeMode(next));
+                    }}
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900"
+                  >
+                    <option value="light">{t("profile", "themeLight")}</option>
+                    <option value="dark">{t("profile", "themeDark")}</option>
+                    <option value="auto">{t("profile", "themeAuto")}</option>
+                    <option value="hc">{t("profile", "themeHc")}</option>
+                  </select>
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
+              {statusMsg && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
+                >
+                  {statusMsg}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isReadOnly || saving}
+                  className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? t("profile", "savingButton") : t("profile", "savePreferences")}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h2 className="text-sm font-semibold text-slate-950">
+              {t("profile", "shortcutsTitle")}
+            </h2>
+            <dl className="mt-4 divide-y divide-slate-100 text-sm">
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-slate-600">{t("profile", "shortcutVerify")}</dt>
+                <dd className="shrink-0 font-mono text-xs font-semibold text-slate-900">
+                  <kbd className="rounded border border-slate-300 bg-slate-50 px-2 py-1">
+                    Ctrl / Cmd + Enter
+                  </kbd>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-slate-600">{t("profile", "shortcutCloseModal")}</dt>
+                <dd className="shrink-0 font-mono text-xs font-semibold text-slate-900">
+                  <kbd className="rounded border border-slate-300 bg-slate-50 px-2 py-1">
+                    Esc
+                  </kbd>
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      ) : (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-base font-semibold text-slate-950">
+            {t("profile", "faqTitle")}
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            {t("profile", "faqSubtitle")}
+          </p>
+
+          <div className="mt-5 divide-y divide-slate-100">
+            {faqItems.map((item, idx) => (
+              <details key={idx} className="group py-3.5" open={idx === 0}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
+                  <span>{item.q}</span>
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-xs text-slate-400 transition group-open:rotate-180"
+                  >
+                    ▾
+                  </span>
+                </summary>
+                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                  {item.a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
       )}
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Loading…
+        </div>
+      }
+    >
+      <ProfileHubContent />
+    </Suspense>
   );
 }
